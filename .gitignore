@@ -5,9 +5,16 @@ android-apk/res/
 android-apk/assets/
 android-apk/*.keystore
 
+# emulator build (clone of Play! + Gradle output)
+emulator/build/
+emulator/dist/
+dist/
+
 # ROMs — NEVER commit (copyright + GitHub file limit)
 *.iso
 *.bin
 *.chd
 *.cso
+*.isz
+*.img
 *.zip

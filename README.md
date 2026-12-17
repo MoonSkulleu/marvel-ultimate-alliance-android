@@ -1,6 +1,8 @@
 # Marvel Ultimate Alliance — Android 🎮
 
-Launcher **APK** to run *Marvel: Ultimate Alliance* (PS2) on Android.
+A **complete APK** that runs *Marvel: Ultimate Alliance* (PS2) on Android.
+The emulator is built **into the app**: install it, import your ROM and play.
+Nothing else to download.
 
 > **Fan project, no affiliation with Marvel, Sony, Activision or Raven Software.**
 > **The game ROM is NOT included** (copyright + GitHub's 2 GB per-file limit).
@@ -8,13 +10,12 @@ Launcher **APK** to run *Marvel: Ultimate Alliance* (PS2) on Android.
 
 ## How it works
 
-This app is a **launcher** (it does not emulate the game itself). It manages
-your ROM, **verifies it** and hands it over to a **PS2 emulator installed on
-the device** (Play!, NetherSX2 or similar):
+1. Open the app → the **file picker opens by itself** (first run)
+2. Choose your ROM — a `.iso`, **or a `.zip` that contains it**
+3. The app **verifies the SHA-1** against the original disc dump
+4. The game **boots straight away** — there is no menu to go through
 
-1. **Import the ROM** — a `.iso`, or a `.zip` that contains it
-2. The app **checks the SHA-1** against the original disc dump
-3. Tap **▶ PLAY** and pick your emulator
+From the second time on, opening the app **starts the game automatically**.
 
 ### Original-ROM verification
 
@@ -26,87 +27,113 @@ Only an **unmodified dump of the original disc** is accepted
 | SHA-1 | `627f726a19c651f12217aec3fa8c6ebca7427a7f` |
 | MD5 | `0fb65e2c3118026d76ab290cc05bc6a4` |
 
-The hash is computed on import and again before PLAY. Files that do not
-match (corrupt, modified, trimmed, wrong revision) are **rejected** and the
-copy inside the app folder is discarded. A `.zip` is opened first and only
-the image inside it is extracted and checked — the archive itself is never
-kept.
+The hash is computed **before every boot** (the result is cached per file, so
+it is only hashed once). Corrupt, trimmed, patched or wrong-revision images
+are **rejected** with the expected and actual hash on screen.
 
-## Features
-
-| Button | What it does |
-|---|---|
-| **Import ROM (file or .zip)** | File picker; copies the `.iso`, or extracts it out of a `.zip` |
-| **Search device** | Scans known folders (Download, PS2, Games...) — requests *All files access* |
-| **▶ PLAY** | Verifies the ROM, then launches the emulator with it |
-| **Remove ROM** | Deletes the copy/reference |
-
-You can also place the file manually at:
-`Android/data/com.moonskull.mua/files/` (via computer/USB cable)
-— the app detects it automatically.
-
-Other features:
-
-- Cover-art banner on the home screen and cover-based launcher icon
-- Verification progress bar (hashing a ~2.9 GB image takes a few seconds)
-- Fallback dialog with a Play Store search when no emulator is found
+A `.zip` is opened first and only the image inside it is extracted — the
+archive itself is never kept. A plain `.iso` is used **directly from where it
+is**, through the Storage Access Framework, so it is **not copied** and takes
+no extra space.
 
 ## Requirements
 
-- Android 5.0+ (API 21)
-- A PS2 emulator installed on the device (e.g. Play!, NetherSX2)
-- The game ROM (provided by you)
+- Android 5.0+ (API 21), OpenGL ES 3.0 or Vulkan
+- The game ROM (provided by you) — **that's all**
 
-## Building the APK (no Gradle)
-
-Requirements: **Java 21**, Android SDK at `~/Android/Sdk`
-(build-tools 36.0.0, platform android-37.0) and `ecj.jar`
-(at `~/.cache/abelha-skull-build/ecj.jar`).
+## Building the APK
 
 ```bash
-cd android-apk
+cd emulator
 ./build.sh
 # output: dist/marvel-ultimate-alliance-1.0.0.apk
 ```
 
-The build uses the same no-Gradle pipeline as the **Abelha Skull** project
-(same author): `aapt2 + d8 + ECJ` directly.
+`build.sh` clones [Play!](https://github.com/jpd002/Play-) at a pinned
+commit, applies the overlay in `emulator/overlay/` (our UI, ROM verification
+and import) and builds it with Gradle.
+
+Requirements:
+
+- **JDK 21** (a full JDK — `javac` must exist, a JRE is not enough)
+- **Android SDK** with `ndk;29.0.14206865`, `cmake;3.31.1`,
+  `platforms;android-35` and `build-tools;35.0.0`
+- Network on the first run (Gradle + dependencies)
 
 ### Local assets (not versioned)
 
-`build.sh` looks for assets in `../marvel ultimate aliance android/`:
+`build.sh` looks for `cover.webp` in `../marvel ultimate aliance android/`
+and turns it into the launcher icon. If it is missing, the app still builds
+and keeps the default icon.
 
-- `cover.webp` → `assets/cover.webp` (home-screen banner) + launcher icon
-  (center-cropped square; converted to PNG because Java cannot read WebP)
-
-If missing, the app still builds (warning only); without a cover, the icon
-falls back to the default design (red circle with "M").
-Icons are generated programmatically — none of these assets are committed.
-
-## Structure
+## Repository layout
 
 ```
 marvel-ultimate-alliance-android/
 ├── README.md
-├── .gitignore            # ignores builds, keystore and ROMs
-└── android-apk/
-    ├── build.sh          # no-Gradle build (aapt2 + d8 + ECJ)
-    ├── AndroidManifest.xml
-    ├── tools/GenIcon.java      # generates the launcher icons
-    └── src/com/moonskull/mua/
-        ├── MainActivity.java       # UI + import + verify + launch
-        └── GameFileProvider.java   # serves the ROM via content://
+├── .gitignore              # builds, keystore and ROMs are never committed
+├── android-apk/            # v1 launcher (superseded by emulator/)
+└── emulator/
+    ├── build.sh            # clone Play! + apply overlay + Gradle build
+    └── overlay/            # everything that makes this app ours
+        ├── build.gradle            # application id, version, signing
+        ├── res/values/strings.xml  # app name and messages
+        └── java/com/virtualapplications/play/
+            ├── MainActivity.java        # import ROM + boot straight into the game
+            ├── VirtualMachineManager.java  # verification hook before boot
+            ├── RomVerifier.java         # SHA-1 check against the original disc
+            └── RomImporter.java         # pulls the image out of a .zip
 ```
 
 ## Credits
 
-- **MoonSkulleu** — idea, testing and publishing
-- Created with **OpenCode** using the **MiMo** model (mimo-v2.6-flash)
-- Build system based on the **Abelha Skull** project (same author)
+This project stands on the shoulders of others. Everything below is **not
+ours** and is used under its own license.
+
+### Emulator
+
+- **[Play!](https://github.com/jpd002/Play-)** — PlayStation 2 emulator,
+  by **Jean-Philip Desjardins** — *BSD 2-Clause*
+- **[Play--Framework](https://github.com/jpd002/Play--Framework)**,
+  **[Play--CodeGen](https://github.com/jpd002/Play--CodeGen)**,
+  **[Nuanceur](https://github.com/jpd002/Nuanceur)**,
+  **[AltKit](https://github.com/jpd002/AltKit)** — same author — *BSD 2-Clause*
+
+### Native libraries shipped inside the APK
+
+| Library | License |
+|---|---|
+| [libchdr](https://github.com/lukeibell/libchdr) — Romain Tisserand | BSD 2-Clause |
+| [nlohmann/json](https://github.com/nlohmann/json) | MIT |
+| [zstd](https://github.com/facebook/zstd) — Meta | BSD 3-Clause / GPL-2.0 |
+| [xxHash](https://github.com/Cyan4973/xxHash) — Yann Collet | BSD 2-Clause / Unlicense |
+| [bzip2](https://sourceware.org/bzip2/) — Julian Seward | BSD-like |
+| [zlib](https://zlib.net) — Jean-loup Gailly & Mark Adler | zlib |
+
+### Java libraries shipped inside the APK
+
+| Library | License |
+|---|---|
+| [AndroidX](https://developer.android.com/jetpack/androidx) (appcompat, preference, documentfile) | Apache-2.0 |
+| [Apache Commons Lang3](https://commons.apache.org/proper/commons-lang/) | Apache-2.0 |
+| [Commons IO](https://commons.apache.org/proper/commons-io/) | Apache-2.0 |
+
+### Build tooling
+
+- [Gradle](https://gradle.org) & [Android Gradle Plugin](https://developer.android.com/build) — Apache-2.0
+- [Android SDK / NDK](https://developer.android.com) — Android SDK License
+- Build pipeline originally based on the **Abelha Skull** project (same author)
+
+### This project
+
+- **MoonSkulleu** — idea, ROM, cover art, testing and publishing
+- Created with **[OpenCode](https://opencode.ai)** using the **MiMo** model
+- ROM hash verified against the [Redump](https://redump.org) database
+  (disc dump of *Marvel: Ultimate Alliance*, USA, SLUS-21374)
 
 ## Legal
 
 This is a personal fan project for private use. *Marvel: Ultimate Alliance*
 and all related trademarks belong to their respective owners. This repository
 **does not distribute** the game, ROMs, or any other copyrighted material —
-only the launcher code.
+only the launcher code and our own modifications to the emulator.
