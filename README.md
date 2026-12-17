@@ -4,16 +4,26 @@ A **complete APK** that runs *Marvel: Ultimate Alliance* (PS2) on Android.
 The emulator is built **into the app**: install it, import your ROM and play.
 Nothing else to download.
 
+> **Emulator:** the app now embeds **[PSX2](https://github.com/izzy2lost/PSX2)**,
+> an Android port of **PCSX2** — much faster than the **Play!** core used by
+> the first releases (v1.0.x). See *Emulator change* below.
+>
+> **⚠️ A PS2 BIOS file is required** with the PSX2 build (see
+> [Requirements](#requirements)). It is **not included** — proprietary Sony
+> code — and must come from a PlayStation 2 you own.
+
 > **Fan project, no affiliation with Marvel, Sony, Activision or Raven Software.**
 > **The game ROM is NOT included** (copyright + GitHub's 2 GB per-file limit).
-> Only use a dump of a disc you own.
+> **The PS2 BIOS is NOT included** either.
+> Only use dumps of hardware you own.
 
 ## How it works
 
-1. Open the app → the **file picker opens by itself** (first run)
-2. Choose your ROM — a `.iso`, **or a `.zip` that contains it**
-3. The app **verifies the SHA-1** against the original disc dump
-4. The game **boots straight away** — there is no menu to go through
+1. Open the app → the **setup opens by itself** (first run)
+2. Import your **PS2 BIOS** (once — required by the PSX2 build)
+3. Choose your ROM — a `.iso`, **or a `.zip` that contains it**
+4. The app **verifies the SHA-1** against the original disc dump
+5. The game **boots straight away** — there is no menu to go through
 
 From the second time on, opening the app **starts the game automatically**.
 
@@ -36,32 +46,50 @@ archive itself is never kept. A plain `.iso` is used **directly from where it
 is**, through the Storage Access Framework, so it is **not copied** and takes
 no extra space.
 
-### Audio and performance
+### Emulator change: Play! → PSX2
 
-Play!'s Android sound path enqueued **one shared buffer** for all five queue
-slots. As soon as the queue held more than one chunk — which happens within
-the first second, while the audio device opens — the emulation thread was
-overwriting audio that was still playing, so the output stayed corrupted for
-the whole session. Every slot now owns its own copy of the chunk, and the
-slot counter is atomic (it was being incremented and decremented from two
-threads without synchronisation, so updates were being lost).
+The first releases (v1.0.x) embedded **[Play!](https://github.com/jpd002/Play-)**.
+It got the game running, but on weak hardware it was slow — and its Android
+audio path had a real bug: all five queue slots shared a single buffer, so
+once the queue held more than one chunk the emulation thread overwrote audio
+that was still playing, leaving the sound corrupted for the whole session.
+v1.0.1 fixed that (one buffer per slot, an atomic slot counter, a 16-slot
+queue and ~200 ms → ~100 ms of audio latency), but Play!'s performance
+ceiling stayed low.
 
-On top of that:
+The project therefore switched to **PSX2** — a maintained Android port of
+**[PCSX2](https://github.com/PCSX2/pcsx2)** with a real ARM64 recompiler,
+**much faster on the same phone**.
 
-- audio chunks are half the stock size, so sound no longer lags the picture
-  by ~200 ms, and the queue holds up to 16 chunks instead of 5, so a slow
-  device can ride out stalls without dropping sound
-- the audio chunk size is applied once, the first time the app runs — the
-  settings screen still lets you override it
-- defaults are chosen for weak hardware: **OpenGL** renderer (not the
-  experimental Vulkan one), **1×** internal resolution, frame rate limited
-- shipped for `arm64-v8a`, `armeabi-v7a`, `x86` and `x86_64`, with the
-  native libraries aligned for 16 KB page devices
+**The trade-off:** unlike Play!, PCSX2 **cannot run without a BIOS** — no
+open-source replacement exists, because the BIOS is proprietary Sony
+software. Every player must import **their own** BIOS dump (a one-time step,
+see [Requirements](#requirements)); the app never ships, uploads or shares
+one.
 
 ## Requirements
 
-- Android 5.0+ (API 21), OpenGL ES 3.0 — any ARM, ARM64 or x86 device
-- The game ROM (provided by you) — **that's all**
+- **A PS2 BIOS file** (provided by you) — **required by the PSX2 build**;
+  see [Why a BIOS?](#why-a-bios)
+- **The game ROM** (provided by you)
+- Android 8.0+ (API 26) and a **64-bit** (ARM64) device — for the PSX2
+  build; the older Play!-based v1.0.x ran on Android 5.0+ with any CPU
+
+### Why a BIOS?
+
+PCSX2 — and with it the PSX2 build of this app — boots every game through
+the console's BIOS. That code is **proprietary Sony software**: it cannot be
+redistributed here (or anywhere else legally) and **no open-source
+replacement exists**. So:
+
+- import a BIOS dump from a **PlayStation 2 you own** — a one-time step;
+  the official process is documented by PCSX2
+  [here](https://pcsx2.net/docs/setup/bios/)
+- the file stays on your device — the app only reads it locally
+- without it the emulator cannot start any game
+
+The **Play!**-based releases (v1.0.x) emulated the BIOS internally and
+needed no such file.
 
 ## Building the APK
 
@@ -74,6 +102,9 @@ cd emulator
 `build.sh` clones [Play!](https://github.com/jpd002/Play-) at a pinned
 commit, applies the overlay in `emulator/overlay/` (our UI, ROM verification,
 import, audio fix) and builds it with Gradle.
+
+> **Note:** this pipeline builds the **Play!-based v1.x** APK. The
+> **PSX2-based** build (v2.0.0) is being integrated into this repository.
 
 Requirements:
 
@@ -130,14 +161,23 @@ ours** and is used under its own license.
 
 ### Emulator
 
+- **[PSX2](https://github.com/izzy2lost/PSX2)** — PlayStation 2 emulator for
+  Android, the core used by this app — *GPL-3.0*
+- **[PCSX2](https://github.com/PCSX2/pcsx2)** — the emulator PSX2 ports, by
+  the **PCSX2 team** — *GPL-3.0*
+- **[PCSX2_ARM64](https://github.com/pontos2024/PCSX2_ARM64)** — ARM64
+  optimization work PSX2 builds on — *GPL-3.0*
 - **[Play!](https://github.com/jpd002/Play-)** — PlayStation 2 emulator,
-  by **Jean-Philip Desjardins** — *BSD 2-Clause*
+  by **Jean-Philip Desjardins** — the core used by releases v1.0.x — *BSD 2-Clause*
 - **[Play--Framework](https://github.com/jpd002/Play--Framework)**,
   **[Play--CodeGen](https://github.com/jpd002/Play--CodeGen)**,
   **[Nuanceur](https://github.com/jpd002/Nuanceur)**,
   **[AltKit](https://github.com/jpd002/AltKit)** — same author — *BSD 2-Clause*
 
-### Native libraries shipped inside the APK
+### Native libraries shipped inside the v1.0.x APK (Play!)
+
+(The PSX2-based build ships the dependencies that come with PSX2/PCSX2 —
+their full list will be added here with v2.0.0.)
 
 | Library | License |
 |---|---|
@@ -148,7 +188,7 @@ ours** and is used under its own license.
 | [bzip2](https://sourceware.org/bzip2/) — Julian Seward | BSD-like |
 | [zlib](https://zlib.net) — Jean-loup Gailly & Mark Adler | zlib |
 
-### Java libraries shipped inside the APK
+### Java libraries shipped inside the v1.0.x APK (Play!)
 
 | Library | License |
 |---|---|
@@ -169,9 +209,18 @@ ours** and is used under its own license.
 - ROM hash verified against the [Redump](https://redump.org) database
   (disc dump of *Marvel: Ultimate Alliance*, USA, SLUS-21374)
 
+## Version history
+
+| Version | Status | Emulator | Notes |
+|---|---|---|---|
+| **v2.0.0** | in progress | **PSX2 (PCSX2)** | much faster; **requires a BIOS**; keeps SHA-1 ROM verification, `.zip` import and auto-boot |
+| **v1.0.1** | released | Play! | fixed the corrupted audio, halved audio latency |
+| **v1.0.0** | released | Play! | first release: embedded emulator, ROM verification, auto-boot |
+
 ## Legal
 
 This is a personal fan project for private use. *Marvel: Ultimate Alliance*
 and all related trademarks belong to their respective owners. This repository
-**does not distribute** the game, ROMs, or any other copyrighted material —
-only the launcher code and our own modifications to the emulator.
+**does not distribute** the game, ROMs, the PS2 BIOS, or any other
+copyrighted material — only the launcher code and our own modifications to
+the emulator.
