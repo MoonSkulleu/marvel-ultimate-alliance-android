@@ -60,6 +60,20 @@ Requirements:
   `platforms;android-35` and `build-tools;35.0.0`
 - Network on the first run (Gradle + dependencies)
 
+### Signing (optional)
+
+Without a keystore the build still works and produces an **unsigned** APK.
+To sign it, point the script at your own keystore — secrets are read from
+the environment and are **never** stored in this repository:
+
+```bash
+export PLAY_RELEASE_STORE_FILE=/path/to/your.keystore
+export PLAY_RELEASE_STORE_PASSWORD=...
+export PLAY_RELEASE_KEY_ALIAS=...
+export PLAY_RELEASE_KEY_PASSWORD=...
+./build.sh
+```
+
 ### Local assets (not versioned)
 
 `build.sh` looks for `cover.webp` in `../marvel ultimate aliance android/`

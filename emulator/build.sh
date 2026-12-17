@@ -32,7 +32,7 @@ DIST="$HERE/dist"
 APK_NAME="marvel-ultimate-alliance-1.0.0.apk"
 
 SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
-KEYSTORE="$REPO/android-apk/marvelua.keystore"
+KEYSTORE="${PLAY_RELEASE_STORE_FILE:-$REPO/android-apk/marvelua.keystore}"
 
 echo "== Marvel Ultimate Alliance Android (full emulator) =="
 
@@ -120,13 +120,21 @@ GRADLE_ARGS=(
 	"-Porg.gradle.java.installations.auto-detect=false"
 	"-Porg.gradle.java.installations.paths=$JAVA_HOME"
 )
-if [ -f "$KEYSTORE" ]; then
+# Signing secrets come from the environment — never from the repository.
+KS_ALIAS="${PLAY_RELEASE_KEY_ALIAS:-marvelua}"
+KS_PASS="${PLAY_RELEASE_STORE_PASSWORD:-}"
+KEY_PASS="${PLAY_RELEASE_KEY_PASSWORD:-$KS_PASS}"
+
+if [ -f "$KEYSTORE" ] && [ -n "$KS_PASS" ]; then
 	GRADLE_ARGS+=(
 		"-PPLAY_RELEASE_STORE_FILE=$KEYSTORE"
-		"-PPLAY_RELEASE_STORE_PASSWORD=REDACTED"
-		"-PPLAY_RELEASE_KEY_ALIAS=marvelua"
-		"-PPLAY_RELEASE_KEY_PASSWORD=REDACTED"
+		"-PPLAY_RELEASE_STORE_PASSWORD=$KS_PASS"
+		"-PPLAY_RELEASE_KEY_ALIAS=$KS_ALIAS"
+		"-PPLAY_RELEASE_KEY_PASSWORD=$KEY_PASS"
 	)
+elif [ -f "$KEYSTORE" ]; then
+	echo "       WARNING: PLAY_RELEASE_STORE_PASSWORD is not set" >&2
+	echo "                the APK will be unsigned" >&2
 else
 	echo "       WARNING: keystore not found at $KEYSTORE" >&2
 	echo "                the APK will be unsigned" >&2
@@ -149,10 +157,10 @@ cp "$APK_SRC" "$OUT"
 
 # Sign by hand when Gradle did not (no keystore at configure time).
 if [ -n "$BT" ] && ! "$BT/apksigner" verify "$OUT" >/dev/null 2>&1; then
-	if [ -f "$KEYSTORE" ]; then
+	if [ -f "$KEYSTORE" ] && [ -n "$KS_PASS" ]; then
 		"$BT/apksigner" sign \
-			--ks "$KEYSTORE" --ks-key-alias marvelua \
-			--ks-pass pass:REDACTED --key-pass pass:REDACTED \
+			--ks "$KEYSTORE" --ks-key-alias "$KS_ALIAS" \
+			--ks-pass "pass:$KS_PASS" --key-pass "pass:$KEY_PASS" \
 			--out "$OUT.signed" "$OUT"
 		mv "$OUT.signed" "$OUT"
 		"$BT/apksigner" verify "$OUT" > /dev/null

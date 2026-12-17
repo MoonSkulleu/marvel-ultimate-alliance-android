@@ -106,13 +106,21 @@ echo "[7/8] Zipalign..."
 "$BT/zipalign" -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 
 # ---- 8. generate keystore (1st time) and sign ----
+# Signing secrets come from the environment — never from the repository.
 KEYSTORE="$APK/marvelua.keystore"
+KS_ALIAS="${PLAY_RELEASE_KEY_ALIAS:-marvelua}"
+KS_PASS="${PLAY_RELEASE_STORE_PASSWORD:-}"
+KEY_PASS="${PLAY_RELEASE_KEY_PASSWORD:-$KS_PASS}"
 if [ ! -f "$KEYSTORE" ]; then
+  if [ -z "$KS_PASS" ]; then
+    echo "ERROR: PLAY_RELEASE_STORE_PASSWORD is not set and no keystore exists." >&2
+    exit 1
+  fi
   echo "       Generating signing keystore..."
   keytool -genkeypair \
-    -keystore "$KEYSTORE" -alias marvelua \
+    -keystore "$KEYSTORE" -alias "$KS_ALIAS" \
     -keyalg RSA -keysize 2048 -validity 10000 \
-    -storepass REDACTED -keypass REDACTED \
+    -storepass "$KS_PASS" -keypass "$KEY_PASS" \
     -dname "CN=Marvel Ultimate Alliance Android, OU=Games, O=MoonSkulleu, C=BR"
 fi
 
@@ -120,9 +128,9 @@ echo "[8/8] Signing APK..."
 rm -f "$DIST/$APK_NAME"
 "$BT/apksigner" sign \
   --ks "$KEYSTORE" \
-  --ks-key-alias marvelua \
-  --ks-pass pass:REDACTED \
-  --key-pass pass:REDACTED \
+  --ks-key-alias "$KS_ALIAS" \
+  --ks-pass "pass:$KS_PASS" \
+  --key-pass "pass:$KEY_PASS" \
   --out "$DIST/$APK_NAME" \
   "$OUT/aligned.apk"
 
