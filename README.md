@@ -36,9 +36,31 @@ archive itself is never kept. A plain `.iso` is used **directly from where it
 is**, through the Storage Access Framework, so it is **not copied** and takes
 no extra space.
 
+### Audio and performance
+
+Play!'s Android sound path enqueued **one shared buffer** for all five queue
+slots. As soon as the queue held more than one chunk — which happens within
+the first second, while the audio device opens — the emulation thread was
+overwriting audio that was still playing, so the output stayed corrupted for
+the whole session. Every slot now owns its own copy of the chunk, and the
+slot counter is atomic (it was being incremented and decremented from two
+threads without synchronisation, so updates were being lost).
+
+On top of that:
+
+- audio chunks are half the stock size, so sound no longer lags the picture
+  by ~200 ms, and the queue holds up to 16 chunks instead of 5, so a slow
+  device can ride out stalls without dropping sound
+- the audio chunk size is applied once, the first time the app runs — the
+  settings screen still lets you override it
+- defaults are chosen for weak hardware: **OpenGL** renderer (not the
+  experimental Vulkan one), **1×** internal resolution, frame rate limited
+- shipped for `arm64-v8a`, `armeabi-v7a`, `x86` and `x86_64`, with the
+  native libraries aligned for 16 KB page devices
+
 ## Requirements
 
-- Android 5.0+ (API 21), OpenGL ES 3.0 or Vulkan
+- Android 5.0+ (API 21), OpenGL ES 3.0 — any ARM, ARM64 or x86 device
 - The game ROM (provided by you) — **that's all**
 
 ## Building the APK
@@ -46,12 +68,12 @@ no extra space.
 ```bash
 cd emulator
 ./build.sh
-# output: dist/marvel-ultimate-alliance-1.0.0.apk
+# output: dist/marvel-ultimate-alliance-<version>.apk
 ```
 
 `build.sh` clones [Play!](https://github.com/jpd002/Play-) at a pinned
-commit, applies the overlay in `emulator/overlay/` (our UI, ROM verification
-and import) and builds it with Gradle.
+commit, applies the overlay in `emulator/overlay/` (our UI, ROM verification,
+import, audio fix) and builds it with Gradle.
 
 Requirements:
 
@@ -92,6 +114,8 @@ marvel-ultimate-alliance-android/
     └── overlay/            # everything that makes this app ours
         ├── build.gradle            # application id, version, signing
         ├── res/values/donottranslate.xml  # app name and messages
+        ├── native/Source/ui_android/
+        │   └── SH_OpenSL.h/.cpp    # audio output: one buffer per queue slot
         └── java/com/virtualapplications/play/
             ├── MainActivity.java        # import ROM + boot straight into the game
             ├── VirtualMachineManager.java  # verification hook before boot

@@ -146,6 +146,7 @@ public class MainActivity extends AppCompatActivity implements NavigationDrawerF
 		gameInfo = new GameInfo(MainActivity.this);
 
 		SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(this);
+		applyAudioDefaults(sp);
 		sortMethod = sp.getInt("sortMethod.v2", SORT_NONE);
 		Intent intent = getIntent();
 		if(intent.getAction() != null && intent.getAction().equals(Intent.ACTION_VIEW))
@@ -194,6 +195,34 @@ public class MainActivity extends AppCompatActivity implements NavigationDrawerF
 		onNavigationDrawerItemSelected(sortMethod);
 		sp.registerOnSharedPreferenceChangeListener(this);
 		displayImportPicker();
+	}
+
+	// ------------------------------------------------------- MUA tuning
+
+	/**
+	 * One time audio tune-up for the embedded Play! build.
+	 *
+	 * Upstream ships 100 SPU blocks per sound card write, which is about
+	 * 200 ms of audio handed to the speaker in one go — far enough behind
+	 * the picture to feel wrong, and too coarse to ride out the stalls a
+	 * low end device makes. Half that keeps the queue fed without the lag.
+	 *
+	 * Runs until the user picks a value in the settings screen themselves.
+	 */
+	private void applyAudioDefaults(SharedPreferences sp)
+	{
+		final String key = "audio.spublockcount";
+		if(sp.contains(key)) return;
+		try
+		{
+			SettingsManager.setPreferenceInteger(key, 50);
+			SettingsManager.save();
+			sp.edit().putInt(key, 50).apply();
+		}
+		catch(Exception ignored)
+		{
+			// The native side is not ready: keep the emulator's own default.
+		}
 	}
 
 	// ------------------------------------------------------- MUA import

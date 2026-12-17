@@ -42,8 +42,10 @@ android {
 		// Our own application id so this replaces the launcher APK
 		// (same id, same signing key, higher versionCode).
 		applicationId "com.moonskull.mua"
-		versionCode (100 + gitVersionCode)
-		versionName "1.0.0"
+		// Explicit: the git-derived code is the same for every clone of the
+		// pinned commit, so it could never be bumped to ship an update.
+		versionCode 154
+		versionName "1.0.1"
 		minSdkVersion 21
 		targetSdkVersion 35
 		externalNativeBuild {

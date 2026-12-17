@@ -29,7 +29,11 @@ PLAY_URL="https://github.com/jpd002/Play-.git"
 BUILD_ROOT="${PLAY_SRC:-$HERE/build}"
 PLAY_DIR="$BUILD_ROOT/play"
 DIST="$HERE/dist"
-APK_NAME="marvel-ultimate-alliance-1.0.0.apk"
+# The APK carries the version declared in the overlay's build.gradle, so a
+# version bump there is all that is needed to produce the next file name.
+APK_VERSION="$(sed -n 's/^[[:space:]]*versionName "\([^"]*\)".*/\1/p' \
+	"$HERE/overlay/build.gradle" | head -1)"
+APK_NAME="marvel-ultimate-alliance-${APK_VERSION:-1.0.1}.apk"
 
 SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
 KEYSTORE="${PLAY_RELEASE_STORE_FILE:-$REPO/android-apk/marvelua.keystore}"
@@ -68,6 +72,7 @@ fi
 # ---- 2. overlay ----------------------------------------------------------
 echo "[2/5] Applying our overlay ..."
 cp -r "$HERE/overlay/java/." "$PLAY_DIR/Source/ui_android/java/"
+cp -r "$HERE/overlay/native/." "$PLAY_DIR/"
 cp "$HERE/overlay/build.gradle" "$PLAY_DIR/build_android/build.gradle"
 mkdir -p "$PLAY_DIR/build_android/src/main/res/values"
 cp "$HERE/overlay/res/values/donottranslate.xml" \
