@@ -77,7 +77,7 @@ marvel-ultimate-alliance-android/
     ├── build.sh            # clone Play! + apply overlay + Gradle build
     └── overlay/            # everything that makes this app ours
         ├── build.gradle            # application id, version, signing
-        ├── res/values/strings.xml  # app name and messages
+        ├── res/values/donottranslate.xml  # app name and messages
         └── java/com/virtualapplications/play/
             ├── MainActivity.java        # import ROM + boot straight into the game
             ├── VirtualMachineManager.java  # verification hook before boot
