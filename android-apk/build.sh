@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # ============================================================
-#  Marvel Ultimate Alliance (Android) — build do APK (sem Gradle)
-#  Requer: Java 21, Android SDK em ~/Android/Sdk
-#  Saída:  dist/marvel-ultimate-alliance-<versão>.apk
+#  Marvel Ultimate Alliance (Android) — APK build (no Gradle)
+#  Requires: Java 21, Android SDK at ~/Android/Sdk
+#  Output:  dist/marvel-ultimate-alliance-<version>.apk
 #
-#  Sistema de build baseado no do projeto Abelha Skull
-#  (mesmo autor): aapt2 + d8 + ECJ direto, sem Gradle.
+#  Build pipeline based on the Abelha Skull project
+#  (same author): aapt2 + d8 + ECJ directly, no Gradle.
 # ============================================================
 set -euo pipefail
 
-# ---- caminhos ----
-PROJECT="$(cd "$(dirname "$0")/.." && pwd)"     # pasta do projeto
+# ---- paths ----
+PROJECT="$(cd "$(dirname "$0")/.." && pwd)"     # project folder
 APK="$PROJECT/android-apk"
 SDK="$HOME/Android/Sdk"
 BT="$SDK/build-tools/36.0.0"
@@ -21,61 +21,52 @@ DIST="$APK/dist"
 PKG_DIR="com/moonskull/mua"
 
 VER_NAME="1.0.0"
-VER_CODE=1
+VER_CODE=2
 APK_NAME="marvel-ultimate-alliance-${VER_NAME}.apk"
 
-# Pasta onde estão os arquivos do usuário (ROM + layout de botões)
+# Folder holding the user's files (ROM + cover art)
 ROM_DIR="$PROJECT/../marvel ultimate aliance android"
 
 echo "== Marvel Ultimate Alliance Android v$VER_NAME =="
 
-# ---- pré-checagens ----
-[ -f "$ECJ" ]      || { echo "ERRO: ecj.jar não encontrado em $ECJ" >&2; exit 1; }
-[ -f "$AJAR" ]     || { echo "ERRO: android.jar não encontrado em $AJAR" >&2; exit 1; }
-[ -d "$BT" ]       || { echo "ERRO: build-tools não encontrado em $BT" >&2; exit 1; }
+# ---- pre-checks ----
+[ -f "$ECJ" ]  || { echo "ERROR: ecj.jar not found at $ECJ" >&2; exit 1; }
+[ -f "$AJAR" ] || { echo "ERROR: android.jar not found at $AJAR" >&2; exit 1; }
+[ -d "$BT" ]   || { echo "ERROR: build-tools not found at $BT" >&2; exit 1; }
 
-# ---- limpa builds anteriores ----
+# ---- clean previous builds ----
 rm -rf "$OUT" "$APK/res"
 mkdir -p "$OUT" "$DIST"
 
-# ---- 0. assets: layout de botões + capa (arquivos do usuário, fora do git) ----
-echo "[0/8] Preparando assets..."
+# ---- 0. assets: cover art (user file, not in git) ----
+echo "[0/8] Preparing assets..."
 rm -rf "$APK/assets"
 mkdir -p "$APK/assets"
 
-BUTTONS_SRC="$ROM_DIR/c40cd53bed3144618ed550c7206edd2e.jpg"
-if [ -f "$BUTTONS_SRC" ]; then
-  cp "$BUTTONS_SRC" "$APK/assets/buttons.jpg"
-  echo "       layout de botões incluído"
-else
-  echo "       AVISO: layout de botões não encontrado:" >&2
-  echo "              $BUTTONS_SRC" >&2
-fi
-
-# Capa vira banner no app (webp direto) e vira ícone (convertida em PNG
-# porque o Java não lê webp).
+# Cover becomes the home-screen banner and the launcher icon
+# (converted to PNG for the icon because Java cannot read WebP).
 COVER_SRC="$ROM_DIR/cover.webp"
 COVER_PNG="$OUT/cover.png"
 if [ -f "$COVER_SRC" ]; then
   cp "$COVER_SRC" "$APK/assets/cover.webp"
   python3 -c "from PIL import Image; Image.open('$COVER_SRC').convert('RGB').save('$COVER_PNG')"
-  echo "       capa incluída (banner + ícone)"
+  echo "       cover included (banner + icon)"
 else
   COVER_PNG=""
-  echo "       AVISO: capa não encontrada em $COVER_SRC" >&2
-  echo "              (ícone fica no design de reserva)" >&2
+  echo "       WARNING: cover not found at $COVER_SRC" >&2
+  echo "                (icon falls back to the default design)" >&2
 fi
 
-# ---- 1. gera ícones (capa cortada no centro, ou design de reserva) ----
-echo "[1/8] Gerando ícones..."
+# ---- 1. generate icons (center-cropped cover, or fallback design) ----
+echo "[1/8] Generating icons..."
 if [ -n "$COVER_PNG" ] && [ -f "$COVER_PNG" ]; then
   java -Djava.awt.headless=true "$APK/tools/GenIcon.java" "$APK/res" "$COVER_PNG"
 else
   java -Djava.awt.headless=true "$APK/tools/GenIcon.java" "$APK/res"
 fi
 
-# ---- 2. compila Java -> .class ----
-echo "[2/8] Compilando Java (MainActivity + GameFileProvider)..."
+# ---- 2. compile Java -> .class ----
+echo "[2/8] Compiling Java (MainActivity + GameFileProvider)..."
 java -jar "$ECJ" \
   -source 8 -target 8 \
   -classpath "$AJAR" \
@@ -83,17 +74,17 @@ java -jar "$ECJ" \
   "$APK/src/$PKG_DIR"/*.java
 
 # ---- 3. .class -> classes.dex ----
-echo "[3/8] Gerando classes.dex..."
-# cd para a pasta das classes: evita problemas de espaços no caminho
+echo "[3/8] Generating classes.dex..."
+# cd into the classes folder: avoids spaces in the path breaking d8
 ( cd "$OUT/classes/$PKG_DIR" && \
   "$BT/d8" --release --min-api 21 --lib "$AJAR" --output "$OUT" ./*.class )
 
-# ---- 4. compila recursos (ícones) ----
-echo "[4/8] Compilando recursos..."
+# ---- 4. compile resources (icons) ----
+echo "[4/8] Compiling resources..."
 "$BT/aapt2" compile --dir "$APK/res" -o "$OUT/res.zip"
 
-# ---- 5. link: manifesto + recursos + assets -> APK base ----
-echo "[5/8] Montando APK base..."
+# ---- 5. link: manifest + resources + assets -> base APK ----
+echo "[5/8] Building base APK..."
 "$BT/aapt2" link \
   --manifest "$APK/AndroidManifest.xml" \
   -I "$AJAR" \
@@ -105,19 +96,19 @@ echo "[5/8] Montando APK base..."
   -A "$APK/assets" \
   "$OUT/res.zip"
 
-# ---- 6. injeta o dex no APK ----
-echo "[6/8] Injetando classes.dex..."
+# ---- 6. inject the dex into the APK ----
+echo "[6/8] Injecting classes.dex..."
 cp "$OUT/base.apk" "$OUT/unsigned.apk"
 ( cd "$OUT" && zip -q -j unsigned.apk classes.dex )
 
-# ---- 7. alinha ----
+# ---- 7. align ----
 echo "[7/8] Zipalign..."
 "$BT/zipalign" -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 
-# ---- 8. gera keystore (1a vez) e assina ----
+# ---- 8. generate keystore (1st time) and sign ----
 KEYSTORE="$APK/marvelua.keystore"
 if [ ! -f "$KEYSTORE" ]; then
-  echo "       Gerando keystore de assinatura..."
+  echo "       Generating signing keystore..."
   keytool -genkeypair \
     -keystore "$KEYSTORE" -alias marvelua \
     -keyalg RSA -keysize 2048 -validity 10000 \
@@ -125,7 +116,7 @@ if [ ! -f "$KEYSTORE" ]; then
     -dname "CN=Marvel Ultimate Alliance Android, OU=Games, O=MoonSkulleu, C=BR"
 fi
 
-echo "[8/8] Assinando APK..."
+echo "[8/8] Signing APK..."
 rm -f "$DIST/$APK_NAME"
 "$BT/apksigner" sign \
   --ks "$KEYSTORE" \
@@ -140,5 +131,5 @@ rm -f "$DIST/$APK_NAME"
 echo ""
 echo "=========================================="
 echo " OK: $DIST/$APK_NAME"
-ls -lh "$DIST/$APK_NAME" | awk '{print " Tamanho:", $5}'
+ls -lh "$DIST/$APK_NAME" | awk '{print " Size:", $5}'
 echo "=========================================="

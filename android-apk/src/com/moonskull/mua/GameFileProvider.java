@@ -13,9 +13,9 @@ import java.io.File;
 import java.io.FileNotFoundException;
 
 /**
- * Serve o arquivo da ROM via content:// para o emulador escolhido.
- * Desde o Android 7 n\u00E3o d\u00E1 para passar file:// direto entre apps,
- * ent\u00E3o o launcher exp\u00F5e a ROM por este provider (somente leitura).
+ * Serves the ROM file via content:// to the chosen emulator.
+ * Since Android 7, file:// URIs cannot be passed between apps,
+ * so the launcher exposes the ROM through this provider (read-only).
  */
 public class GameFileProvider extends ContentProvider {
 

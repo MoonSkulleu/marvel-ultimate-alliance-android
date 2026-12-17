@@ -8,13 +8,13 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 
 /**
- * Gera os \u00EDcones do app (mipmap-*) de forma program\u00E1tica.
+ * Generates the app launcher icons (mipmap-*).
  *
- * Uso: java -Djava.awt.headless=true GenIcon.java <dir-res> [capa.png]
+ * Usage: java -Djava.awt.headless=true GenIcon.java <res-dir> [cover.png]
  *
- * Se a capa for fornecida, \u00E9 cortada no centro (quadrada) e vira o
- * \u00EDcone. Sem capa, usa o design de reserva: fundo escuro, c\u00EDrculo
- * vermelho e letra "M" branca.
+ * When a cover is given, it is center-cropped (square) and becomes the
+ * icon. Without a cover, a fallback design is used: dark background,
+ * red circle and white "M".
  */
 public class GenIcon {
 
@@ -40,10 +40,10 @@ public class GenIcon {
             g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
 
             if (square != null) {
-                // capa cortada no centro, preenchendo o \u00EDcone inteiro
+                // center-cropped cover, filling the whole icon
                 g.drawImage(square, 0, 0, s, s, null);
             } else {
-                // design de reserva (sem capa)
+                // fallback design (no cover)
                 g.setColor(new Color(0x14, 0x16, 0x1C));
                 g.fillRoundRect(0, 0, s, s, s / 5, s / 5);
                 g.setColor(new Color(0xE6, 0x25, 0x35));
@@ -61,16 +61,16 @@ public class GenIcon {
 
             File out = new File(resDir, "mipmap-" + dens[i]);
             if (!out.mkdirs() && !out.isDirectory()) {
-                throw new RuntimeException("n\u00E3o criou " + out);
+                throw new RuntimeException("could not create " + out);
             }
             ImageIO.write(img, "png", new File(out, "ic_launcher.png"));
         }
         System.out.println(square != null
-                ? "Icones gerados a partir da capa (corte central) em " + resDir
-                : "Icones de reserva gerados em " + resDir);
+                ? "Icons generated from cover (center crop) at " + resDir
+                : "Fallback icons generated at " + resDir);
     }
 
-    /** Corte central quadrado: lados iguais ao menor lado, centrado. */
+    /** Center square crop: side equals the shortest edge, centered. */
     static BufferedImage centerSquare(BufferedImage src) {
         int w = src.getWidth(), h = src.getHeight();
         int side = Math.min(w, h);

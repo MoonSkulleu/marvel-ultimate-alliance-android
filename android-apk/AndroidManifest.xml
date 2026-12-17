@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.moonskull.mua"
-    android:versionCode="1"
+    android:versionCode="2"
     android:versionName="1.0.0"
     android:installLocation="auto">
 
-    <!-- "Procurar no celular": acesso total aos arquivos, usado apenas para
-         localizar a ROM do jogo (Android 11+). -->
+    <!-- "Search device": all-files access, used only to locate the game ROM
+         (Android 11+). -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 
-    <!-- Em Android 10 e anteriores, leitura comum de arquivos é suficiente. -->
+    <!-- On Android 10 and below, plain file read permission is enough. -->
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="29" />
 
-    <!-- Suporte a todas as densidades de tela -->
+    <!-- Support all screen densities -->
     <supports-screens
         android:smallScreens="true"
         android:normalScreens="true"
@@ -41,17 +41,16 @@
             </intent-filter>
         </activity>
 
-        <!-- Serve o arquivo da ROM (content://) para o emulador escolhido. -->
+        <!-- Serves the ROM file (content://) to the chosen emulator. -->
         <provider
             android:name=".GameFileProvider"
             android:authorities="com.moonskull.mua.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true" />
-
     </application>
 
-    <!-- Visibilidade de pacotes: permite detectar emuladores instalados
-         e abrir links (Play Store) a partir do app. -->
+    <!-- Package visibility: lets the app detect installed emulators
+         and open links (Play Store). -->
     <queries>
         <intent>
             <action android:name="android.intent.action.VIEW" />
