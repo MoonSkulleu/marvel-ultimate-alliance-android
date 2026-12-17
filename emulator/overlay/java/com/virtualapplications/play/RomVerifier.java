@@ -14,15 +14,21 @@ import java.security.MessageDigest;
 
 /**
  * Checks a game image against the SHA-1 of the original
- * Marvel: Ultimate Alliance (PS2) disc dump (Redump: SLUS-21374,
- * 2948825088 bytes, MD5 0fb65e2c3118026d76ab290cc05bc6a4).
+ * Marvel: Ultimate Alliance (PS2) disc dumps (Redump):
  *
- * Only an unmodified image of the original disc is accepted; corrupt,
+ *   USA    SLUS-21374  2948825088 bytes  MD5 0fb65e2c3118026d76ab290cc05bc6a4
+ *   Europe SLES-54123  2939748352 bytes  MD5 e7df46fb47b5dc8626306702957d1f3f
+ *
+ * Only unmodified images of the original discs are accepted; corrupt,
  * trimmed, patched or wrong-revision images are rejected.
  */
 public final class RomVerifier
 {
-	public static final String KNOWN_SHA1 = "627f726a19c651f12217aec3fa8c6ebca7427a7f";
+	/** SHA-1 of every accepted dump, one per region. */
+	public static final String[] KNOWN_SHA1S = {
+		"627f726a19c651f12217aec3fa8c6ebca7427a7f", // USA (SLUS-21374)
+		"718480e19328d7597a1adbfea349c5eb827594b5", // Europe (SLES-54123)
+	};
 
 	private static final String PREFS = "mua_verify";
 	private static final String KEY_OK = "ok";
@@ -71,7 +77,13 @@ public final class RomVerifier
 					}
 				}
 
-				if(!KNOWN_SHA1.equalsIgnoreCase(toHex(md.digest()))) return false;
+				String actual = toHex(md.digest());
+				boolean match = false;
+				for(String known : KNOWN_SHA1S)
+				{
+					if(known.equalsIgnoreCase(actual)) { match = true; break; }
+				}
+				if(!match) return false;
 			}
 			finally
 			{

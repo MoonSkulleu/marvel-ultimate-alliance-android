@@ -29,13 +29,17 @@ From the second time on, opening the app **starts the game automatically**.
 
 ### Original-ROM verification
 
-Only an **unmodified dump of the original disc** is accepted
-(SLUS-21374, 2948825088 bytes, Redump):
+Only **unmodified dumps of the original discs** are accepted — both the
+USA and Europe releases (Redump):
 
-| | Value |
-|---|---|
-| SHA-1 | `627f726a19c651f12217aec3fa8c6ebca7427a7f` |
-| MD5 | `0fb65e2c3118026d76ab290cc05bc6a4` |
+| Region | Serial | Size (bytes) | SHA-1 |
+|---|---|---|---|
+| USA | SLUS-21374 | 2948825088 | `627f726a19c651f12217aec3fa8c6ebca7427a7f` |
+| Europe (En,It) | SLES-54123 | 2939748352 | `718480e19328d7597a1adbfea349c5eb827594b5` |
+
+MD5 (for cross-checking your dump): USA
+`0fb65e2c3118026d76ab290cc05bc6a4`, Europe
+`e7df46fb47b5dc8626306702957d1f3f`.
 
 The hash is computed **before every boot** (the result is cached per file, so
 it is only hashed once). Corrupt, trimmed, patched or wrong-revision images

@@ -5,7 +5,7 @@
     <string name="main_menu_import">Import ROM</string>
     <string name="verify_progress">Verifying original ROM…</string>
     <string name="verify_failed_title">ROM verification failed</string>
-    <string name="verify_failed_msg">This file is NOT the original Marvel: Ultimate Alliance (PS2) disc.\n\nExpected SHA-1:\n627f726a19c651f12217aec3fa8c6ebca7427a7f\n\nOnly an unmodified dump of the original disc (SLUS-21374, 2948825088 bytes) can be played.</string>
+    <string name="verify_failed_msg">This file is NOT an original Marvel: Ultimate Alliance (PS2) disc.\n\nAccepted Redump dumps:\n\nUSA (SLUS-21374):\n627f726a19c651f12217aec3fa8c6ebca7427a7f\n\nEurope (SLES-54123):\n718480e19328d7597a1adbfea349c5eb827594b5\n\nOnly unmodified dumps of the original discs can be played.</string>
     
     <!-- Applciation Preferences -->
     
