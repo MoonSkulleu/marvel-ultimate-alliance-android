@@ -111,7 +111,14 @@ public final class RomVerifier
 				{
 					if(known.equalsIgnoreCase(actual)) { match = true; break; }
 				}
-				if(!match) return false;
+				if(!match)
+				{
+					// Logged so a rejection on a device can be diagnosed from logcat.
+					android.util.Log.w("RomVerifier",
+							"SHA-1 mismatch: " + actual + " for " + path);
+					return false;
+				}
+				android.util.Log.d("RomVerifier", "SHA-1 OK: " + actual + " for " + path);
 			}
 			finally
 			{

@@ -1562,8 +1562,15 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
         Thread running = mRomVerifyThread;
         if (running != null && running.isAlive()) return; // one verification at a time
 
+        // Provider URIs often hide the file name, so decide from the resolved
+        // name when there is one and from the "PK" magic bytes otherwise.
+        final boolean zipSource = isZipSource(path);
+        final String pickName = resolveDisplayName(path);
+        android.util.Log.d("MainActivity", "ROM pick: name=" + pickName
+                + ", zip=" + zipSource + ", path=" + path);
+
         // Fast path: this exact file already passed, don't hash it again.
-        if (!isZipPath(path) && RomVerifier.isCached(this, path)) {
+        if (!zipSource && RomVerifier.isCached(this, path)) {
             adoptVerifiedRom(path);
             return;
         }
@@ -1574,7 +1581,7 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
             boolean ok = false;
             String error = null;
             try {
-                if (isZipPath(path)) {
+                if (zipSource) {
                     runOnUiThread(() -> updateRomProgress("Extracting archive…", -1));
                     target = extractGameImage(path);
                 }
@@ -1588,7 +1595,14 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
             }
             final boolean success = ok;
             final String adopted = target;
-            final String importError = error;
+            String why = error;
+            if (!success && (why == null || why.length() == 0)) {
+                // A hash mismatch carries no exception; say so explicitly
+                // instead of showing the generic message with no reason.
+                why = (pickName == null ? "The selected file" : "\"" + pickName + "\"")
+                        + " does not have the SHA-1 of either original disc dump.";
+            }
+            final String importError = why;
             runOnUiThread(() -> {
                 hideRomProgressDialog();
                 if (success) adoptVerifiedRom(adopted);
@@ -1654,8 +1668,75 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
         }
     }
 
-    private static boolean isZipPath(String path) {
-        return path != null && path.toLowerCase(Locale.ROOT).endsWith(".zip");
+    /**
+     * Resolves a friendly file name for a picked document, or null when the
+     * provider will not say. Many providers (Downloads, Drive, WhatsApp…)
+     * return URIs like {@code content://…document/msf%3A12345} with no
+     * extension in it at all, so the URI string alone cannot be trusted.
+     */
+    private String resolveDisplayName(String path) {
+        if (TextUtils.isEmpty(path)) return null;
+        try {
+            if (path.startsWith("content://")) {
+                Uri uri = Uri.parse(path);
+                Cursor cursor = getContentResolver().query(uri,
+                        new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null);
+                if (cursor != null) {
+                    try {
+                        if (cursor.moveToFirst() && !cursor.isNull(0)) {
+                            String name = cursor.getString(0);
+                            if (!TextUtils.isEmpty(name)) return name;
+                        }
+                    } finally {
+                        cursor.close();
+                    }
+                }
+                String last = uri.getLastPathSegment();
+                if (last != null) {
+                    last = Uri.decode(last);
+                    int slash = last.lastIndexOf('/');
+                    if (slash >= 0) last = last.substring(slash + 1);
+                    int colon = last.indexOf(':');
+                    if (colon >= 0 && last.indexOf('/') < 0) last = last.substring(colon + 1);
+                    if (!TextUtils.isEmpty(last)) return last;
+                }
+                return null;
+            }
+            return new File(path).getName();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /**
+     * True when the picked document is a .zip archive: by its resolved file
+     * name when the provider exposes one, otherwise by sniffing the "PK"
+     * magic bytes — so a zip imports no matter which app or folder it was
+     * picked from.
+     */
+    private boolean isZipSource(String path) {
+        if (TextUtils.isEmpty(path)) return false;
+        String name = resolveDisplayName(path);
+        if (name != null) {
+            String lower = name.toLowerCase(Locale.ROOT);
+            if (lower.endsWith(".zip")) return true;
+            for (String ext : GAME_EXTS) {
+                // A known image extension (.iso, .bin, …) rules a zip out.
+                if (!".zip".equals(ext) && lower.endsWith(ext)) return false;
+            }
+        }
+        try (InputStream in = RomVerifier.openStream(this, path)) {
+            byte[] head = new byte[2];
+            int got = 0;
+            while (got < 2) {
+                int r = in.read(head, got, 2 - got);
+                if (r < 0) break;
+                got += r;
+            }
+            return got == 2 && head[0] == 'P' && head[1] == 'K';
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     /**
@@ -1669,14 +1750,27 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
                      new java.util.zip.ZipInputStream(RomVerifier.openStream(this, path))) {
             java.util.zip.ZipEntry entry;
             File out = null;
+            String fallbackName = null;
+            long fallbackSize = -1;
+            boolean sawFile = false;
             while ((entry = zin.getNextEntry()) != null) {
                 if (entry.isDirectory()) { zin.closeEntry(); continue; }
                 String name = entry.getName();
+                long size = entry.getSize(); // -1 when the writer did not store it
+                sawFile = true;
                 // Keep the first disc image; skip covers, nfo files, etc.
-                if (!hasGameExt(name) && entry.getSize() <= 100L * 1024L * 1024L) {
+                if (!hasGameExt(name) && size <= 100L * 1024L * 1024L) {
+                    // Remember the biggest file for a second pass, in case the
+                    // image hides behind a name or size this rule dislikes.
+                    if (fallbackName == null || size > fallbackSize) {
+                        fallbackName = name;
+                        fallbackSize = size;
+                    }
                     zin.closeEntry();
                     continue;
                 }
+                android.util.Log.d("MainActivity",
+                        "ZIP entry chosen: " + name + " (" + size + " bytes)");
                 String base = new File(name).getName();
                 if (TextUtils.isEmpty(base)) base = "game.iso";
                 out = new File(dir, base);
@@ -1708,10 +1802,46 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
                 break; // one image is enough
             }
             if (out == null || !out.exists() || out.length() == 0) {
+                // Nothing matched the usual rules: pull the biggest file we saw
+                // and let the SHA-1 gate decide.
+                if (sawFile && fallbackName != null) {
+                    String picked = extractNamedEntry(path, dir, fallbackName);
+                    if (picked != null) return picked;
+                }
                 throw new IOException("No disc image found inside the archive");
             }
             return out.getAbsolutePath();
         }
+    }
+
+    /**
+     * Second pass: re-opens the archive and pulls out one specific entry by
+     * name (used when the first pass could not recognise the image).
+     */
+    private String extractNamedEntry(String path, File dir, String wanted) throws Exception {
+        try (java.util.zip.ZipInputStream zin =
+                     new java.util.zip.ZipInputStream(RomVerifier.openStream(this, path))) {
+            java.util.zip.ZipEntry entry;
+            byte[] buf = new byte[1024 * 1024];
+            while ((entry = zin.getNextEntry()) != null) {
+                if (entry.isDirectory()) { zin.closeEntry(); continue; }
+                if (!wanted.equals(entry.getName())) { zin.closeEntry(); continue; }
+                String base = new File(entry.getName()).getName();
+                if (TextUtils.isEmpty(base)) base = "game.iso";
+                File out = new File(dir, base);
+                if (out.exists() && !out.delete()) {
+                    throw new IOException("Cannot replace " + out.getName());
+                }
+                android.util.Log.d("MainActivity", "ZIP fallback entry chosen: " + wanted);
+                try (FileOutputStream fos = new FileOutputStream(out)) {
+                    int n;
+                    while ((n = zin.read(buf)) > 0) fos.write(buf, 0, n);
+                }
+                zin.closeEntry();
+                return out.getAbsolutePath();
+            }
+        }
+        return null;
     }
 
     private void showRomProgressDialog() {
@@ -1761,7 +1891,8 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
 
     private void showRomRejectedDialog(String reason) {
         try {
-            String message = (reason == null) ? RomVerifier.REJECT_MESSAGE
+            String message = (reason == null || reason.length() == 0)
+                    ? RomVerifier.REJECT_MESSAGE
                     : RomVerifier.REJECT_MESSAGE + "\n\n" + reason;
             new MaterialAlertDialogBuilder(this,
                     com.google.android.material.R.style.ThemeOverlay_Material3_MaterialAlertDialog)
@@ -2016,9 +2147,9 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
             stats.rejected++;
             return;
         }
-        String displayName = getDisplayNameFromUri(this, uri);
-        if (!TextUtils.isEmpty(displayName)
-                && displayName.toLowerCase(Locale.ROOT).endsWith(".zip")) {
+        // Same rule as the ROM import: name first, "PK" magic bytes as the
+        // fallback for providers that hide the file name.
+        if (isZipSource(uri.toString())) {
             importBiosFromZip(uri, biosDir, stats);
             return;
         }

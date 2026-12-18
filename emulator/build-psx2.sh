@@ -43,7 +43,7 @@ DIST="$HERE/dist"
 
 # The APK carries the version declared in the overlay's build.gradle.kts, so a
 # version bump there is all that is needed to produce the next file name.
-APK_VERSION="$(sed -n 's/^[[:space:]]*versionName "\([^"]*\)".*/\1/p' \
+APK_VERSION="$(sed -n 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' \
 	"$HERE/psx2-overlay/app/build.gradle.kts" | head -1)"
 APK_NAME="marvel-ultimate-alliance-${APK_VERSION:-2.0.0}.apk"
 

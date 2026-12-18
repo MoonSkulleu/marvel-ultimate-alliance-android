@@ -257,6 +257,7 @@ see the [PSX2 repository](https://github.com/izzy2lost/PSX2) and its
 
 | Version | Status | Emulator | Notes |
 |---|---|---|---|
+| **v2.0.1** | released | **PSX2 (PCSX2)** | fixes `.zip` ROM import when the file picker hides the file name (Downloads/Drive-style URIs); a rejected file now always states the reason |
 | **v2.0.0** | released | **PSX2 (PCSX2)** | much faster; **requires a BIOS**; custom first-run screen (Import BIOS / Import ROM); BIOS `.zip` support; keeps SHA-1 ROM verification (USA + Europe), `.zip` import and auto-boot |
 | **v1.0.2** | released | Play! | European disc accepted (SLES-54123) |
 | **v1.0.1** | released | Play! | fixed the corrupted audio, halved audio latency |
