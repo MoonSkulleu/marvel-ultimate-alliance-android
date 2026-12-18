@@ -3325,20 +3325,6 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
         try {
             View rightDrawer = findViewById(R.id.end_drawer);
             if (rightDrawer != null) {
-                // Games button
-                View btnGames = rightDrawer.findViewById(R.id.right_drawer_btn_games);
-                if (btnGames != null) {
-                    btnGames.setOnClickListener(v -> {
-                        try {
-                            // Close right drawer first
-                            DrawerLayout drawer = findViewById(R.id.drawer_layout);
-                            if (drawer != null) drawer.closeDrawer(androidx.core.view.GravityCompat.END);
-                            // Open games dialog
-                            openGamesDialog();
-                        } catch (Throwable ignored) {}
-                    });
-                }
-
                 // Saves button
                 View btnSaves = rightDrawer.findViewById(R.id.right_drawer_btn_saves);
                 if (btnSaves != null) {
@@ -3368,7 +3354,8 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
                     });
                 }
 
-                // Exit Game button (open games dialog)
+                // Exit Game button: close the whole app (single-game port —
+                // there is no library screen to return to).
                 View btnExitGame = rightDrawer.findViewById(R.id.right_drawer_btn_exit_game);
                 if (btnExitGame != null) {
                     btnExitGame.setOnClickListener(v -> {
@@ -3376,10 +3363,18 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
                             // Close right drawer first
                             DrawerLayout drawer = findViewById(R.id.drawer_layout);
                             if (drawer != null) drawer.closeDrawer(androidx.core.view.GravityCompat.END);
-                            // Open games dialog after a short delay
-                            findViewById(android.R.id.content).postDelayed(() -> {
-                                openGamesDialog();
-                            }, 300);
+                            // Show confirmation dialog
+                            new MaterialAlertDialogBuilder(this)
+                                    .setTitle("Exit Game")
+                                    .setMessage("Quit the app?")
+                                    .setNegativeButton("Cancel", null)
+                                    .setPositiveButton("Quit", (d,w) -> {
+                                        try { NativeApp.shutdown(); } catch (Throwable ignored) {}
+                                        finishAffinity();
+                                        finishAndRemoveTask();
+                                        System.exit(0);
+                                    })
+                                    .show();
                         } catch (Throwable ignored) {}
                     });
                 }

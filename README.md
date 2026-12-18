@@ -173,16 +173,20 @@ marvel-ultimate-alliance-android/
 └── emulator/
     ├── build-psx2.sh       # clone PSX2 + apply overlay + Gradle build (v2.x)
     ├── psx2-overlay/       # everything that makes the PSX2 build ours
-    │   ├── app/build.gradle.kts          # application id, version 2.0.1
+    │   ├── app/build.gradle.kts          # application id, version 2.0.2
     │   ├── app/src/main/AndroidManifest.xml
     │   ├── app/src/main/res/values/strings.xml   # app name
     │   ├── app/src/main/res/layout/
     │   │   ├── dialog_first_run.xml      # first-run screen: Import BIOS / Import ROM
-    │   │   └── dialog_rom_progress.xml   # hashing/extraction progress
+    │   │   ├── dialog_rom_progress.xml   # hashing/extraction progress
+    │   │   ├── dialog_quick_actions.xml  # in-game Quick Actions dialog (no Games)
+    │   │   └── drawer_right_quick_actions.xml  # right drawer (Exit Game quits the app)
     │   └── app/src/main/java/com/izzy2lost/psx2/
     │       ├── MainActivity.java             # import, SHA-1 gate, auto-boot
     │       ├── RomVerifier.java              # SHA-1 check against the original discs
-    │       └── FirstRunDialogFragment.java   # the custom setup screen
+    │       ├── FirstRunDialogFragment.java   # the custom setup screen
+    │       ├── SettingsDrawer.kt             # left settings drawer (no Games button)
+    │       └── QuickActionsDialogFragment.java  # Quick Actions dialog
     ├── build.sh            # clone Play! + apply overlay + Gradle build (v1.x)
     └── overlay/            # everything that makes the v1 app ours
         ├── build.gradle            # application id, version, signing
@@ -257,6 +261,7 @@ see the [PSX2 repository](https://github.com/izzy2lost/PSX2) and its
 
 | Version | Status | Emulator | Notes |
 |---|---|---|---|
+| **v2.0.2** | released | **PSX2 (PCSX2)** | single-game port hardening: the **Games** button is gone from both in-game menus (settings drawer + Quick Actions) and **Exit Game now closes the whole app** |
 | **v2.0.1** | released | **PSX2 (PCSX2)** | fixes `.zip` ROM import when the file picker hides the file name (Downloads/Drive-style URIs); a rejected file now always states the reason |
 | **v2.0.0** | released | **PSX2 (PCSX2)** | much faster; **requires a BIOS**; custom first-run screen (Import BIOS / Import ROM); BIOS `.zip` support; keeps SHA-1 ROM verification (USA + Europe), `.zip` import and auto-boot |
 | **v1.0.2** | released | Play! | European disc accepted (SLES-54123) |
