@@ -173,7 +173,7 @@ marvel-ultimate-alliance-android/
 └── emulator/
     ├── build-psx2.sh       # clone PSX2 + apply overlay + Gradle build (v2.x)
     ├── psx2-overlay/       # everything that makes the PSX2 build ours
-    │   ├── app/build.gradle.kts          # application id, version 2.0.0
+    │   ├── app/build.gradle.kts          # application id, version 2.0.1
     │   ├── app/src/main/AndroidManifest.xml
     │   ├── app/src/main/res/values/strings.xml   # app name
     │   ├── app/src/main/res/layout/
