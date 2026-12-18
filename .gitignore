@@ -18,3 +18,6 @@ dist/
 *.isz
 *.img
 *.zip
+
+# PSX2 build (clone of PSX2 + Gradle output)
+emulator/psx2-build/

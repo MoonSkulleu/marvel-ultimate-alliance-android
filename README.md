@@ -1,8 +1,8 @@
 # Marvel Ultimate Alliance — Android 🎮
 
 A **complete APK** that runs *Marvel: Ultimate Alliance* (PS2) on Android.
-The emulator is built **into the app**: install it, import your ROM and play.
-Nothing else to download.
+The emulator is built **into the app**: install it, import your BIOS and ROM
+and play. Nothing else to download.
 
 > **Emulator:** the app now embeds **[PSX2](https://github.com/izzy2lost/PSX2)**,
 > an Android port of **PCSX2** — much faster than the **Play!** core used by
@@ -19,13 +19,16 @@ Nothing else to download.
 
 ## How it works
 
-1. Open the app → the **setup opens by itself** (first run)
-2. Import your **PS2 BIOS** (once — required by the PSX2 build)
-3. Choose your ROM — a `.iso`, **or a `.zip` that contains it**
+1. Open the app → a **custom setup screen** opens by itself (first run)
+2. Tap **Import** and pick your **PS2 BIOS** — `.bin` files **or a `.zip`
+   containing them**
+3. Tap **Import** and pick your ROM — a `.iso`, **or a `.zip` that contains it**
 4. The app **verifies the SHA-1** against the original disc dump
-5. The game **boots straight away** — there is no menu to go through
+5. Tap **Play** — the game **boots straight away**, there is no menu
 
 From the second time on, opening the app **starts the game automatically**.
+The **settings drawer stays available in-game** (the ⚙ button on the left
+edge), exactly like the upstream PSX2 app.
 
 ### Original-ROM verification
 
@@ -97,6 +100,29 @@ needed no such file.
 
 ## Building the APK
 
+### PSX2 build (v2.x — current)
+
+```bash
+cd emulator
+./build-psx2.sh
+# output: dist/marvel-ultimate-alliance-<version>.apk
+```
+
+`build-psx2.sh` clones [PSX2](https://github.com/izzy2lost/PSX2) at a pinned
+commit, applies the overlay in `emulator/psx2-overlay/` (SHA-1 ROM gate,
+`.zip` ROM and BIOS import, custom first-run screen, auto-boot, our name and
+icon), generates the launcher icon from `cover.webp` and builds it with
+Gradle.
+
+Requirements:
+
+- **JDK 21** (a full JDK — `javac` must exist, a JRE is not enough)
+- **Android SDK** with `ndk;30.0.15729638` (r30-beta2), `cmake;3.22.1`,
+  `build-tools;36.1.0` and `platforms;android-37`
+- Network on the first run (Gradle + dependencies)
+
+### Play! build (v1.x — legacy)
+
 ```bash
 cd emulator
 ./build.sh
@@ -105,10 +131,8 @@ cd emulator
 
 `build.sh` clones [Play!](https://github.com/jpd002/Play-) at a pinned
 commit, applies the overlay in `emulator/overlay/` (our UI, ROM verification,
-import, audio fix) and builds it with Gradle.
-
-> **Note:** this pipeline builds the **Play!-based v1.x** APK. The
-> **PSX2-based** build (v2.0.0) is being integrated into this repository.
+import, audio fix) and builds it with Gradle. It reproduces the released
+**v1.0.x** APKs.
 
 Requirements:
 
@@ -119,22 +143,23 @@ Requirements:
 
 ### Signing (optional)
 
-Without a keystore the build still works and produces an **unsigned** APK.
-To sign it, point the script at your own keystore — secrets are read from
-the environment and are **never** stored in this repository:
+Without a keystore the build still works and produces a **debug-signed** APK.
+To sign it, point the scripts at your own keystore — secrets are read from
+the environment and are **never** stored in this repository. Both
+`build.sh` (v1.x) and `build-psx2.sh` (v2.x) use the same variable names:
 
 ```bash
 export PLAY_RELEASE_STORE_FILE=/path/to/your.keystore
 export PLAY_RELEASE_STORE_PASSWORD=...
 export PLAY_RELEASE_KEY_ALIAS=...
 export PLAY_RELEASE_KEY_PASSWORD=...
-./build.sh
+./build-psx2.sh   # or ./build.sh for the v1.x pipeline
 ```
 
 ### Local assets (not versioned)
 
-`build.sh` looks for `cover.webp` in `../marvel ultimate aliance android/`
-and turns it into the launcher icon. If it is missing, the app still builds
+Both scripts look for `cover.webp` in `../marvel ultimate aliance android/`
+and turn it into the launcher icon. If it is missing, the app still builds
 and keeps the default icon.
 
 ## Repository layout
@@ -142,11 +167,24 @@ and keeps the default icon.
 ```
 marvel-ultimate-alliance-android/
 ├── README.md
+├── LICENSE                 # GPL-3.0 (the PSX2-based build and our changes)
 ├── .gitignore              # builds, keystore and ROMs are never committed
 ├── android-apk/            # v1 launcher (superseded by emulator/)
 └── emulator/
-    ├── build.sh            # clone Play! + apply overlay + Gradle build
-    └── overlay/            # everything that makes this app ours
+    ├── build-psx2.sh       # clone PSX2 + apply overlay + Gradle build (v2.x)
+    ├── psx2-overlay/       # everything that makes the PSX2 build ours
+    │   ├── app/build.gradle.kts          # application id, version 2.0.0
+    │   ├── app/src/main/AndroidManifest.xml
+    │   ├── app/src/main/res/values/strings.xml   # app name
+    │   ├── app/src/main/res/layout/
+    │   │   ├── dialog_first_run.xml      # first-run screen: Import BIOS / Import ROM
+    │   │   └── dialog_rom_progress.xml   # hashing/extraction progress
+    │   └── app/src/main/java/com/izzy2lost/psx2/
+    │       ├── MainActivity.java             # import, SHA-1 gate, auto-boot
+    │       ├── RomVerifier.java              # SHA-1 check against the original discs
+    │       └── FirstRunDialogFragment.java   # the custom setup screen
+    ├── build.sh            # clone Play! + apply overlay + Gradle build (v1.x)
+    └── overlay/            # everything that makes the v1 app ours
         ├── build.gradle            # application id, version, signing
         ├── res/values/donottranslate.xml  # app name and messages
         ├── native/Source/ui_android/
@@ -180,8 +218,9 @@ ours** and is used under its own license.
 
 ### Native libraries shipped inside the v1.0.x APK (Play!)
 
-(The PSX2-based build ships the dependencies that come with PSX2/PCSX2 —
-their full list will be added here with v2.0.0.)
+(The PSX2-based v2.x build ships the libraries bundled with PSX2/PCSX2 —
+see the [PSX2 repository](https://github.com/izzy2lost/PSX2) and its
+`3rdparty/` tree for the full list and their licenses.)
 
 | Library | License |
 |---|---|
@@ -211,13 +250,15 @@ their full list will be added here with v2.0.0.)
 - **MoonSkulleu** — idea, ROM, cover art, testing and publishing
 - Created with **[OpenCode](https://opencode.ai)** using the **MiMo** model
 - ROM hash verified against the [Redump](https://redump.org) database
-  (disc dump of *Marvel: Ultimate Alliance*, USA, SLUS-21374)
+  (disc dumps of *Marvel: Ultimate Alliance*, USA SLUS-21374 and
+  Europe SLES-54123)
 
 ## Version history
 
 | Version | Status | Emulator | Notes |
 |---|---|---|---|
-| **v2.0.0** | in progress | **PSX2 (PCSX2)** | much faster; **requires a BIOS**; keeps SHA-1 ROM verification, `.zip` import and auto-boot |
+| **v2.0.0** | released | **PSX2 (PCSX2)** | much faster; **requires a BIOS**; custom first-run screen (Import BIOS / Import ROM); BIOS `.zip` support; keeps SHA-1 ROM verification (USA + Europe), `.zip` import and auto-boot |
+| **v1.0.2** | released | Play! | European disc accepted (SLES-54123) |
 | **v1.0.1** | released | Play! | fixed the corrupted audio, halved audio latency |
 | **v1.0.0** | released | Play! | first release: embedded emulator, ROM verification, auto-boot |
 
@@ -228,3 +269,6 @@ and all related trademarks belong to their respective owners. This repository
 **does not distribute** the game, ROMs, the PS2 BIOS, or any other
 copyrighted material — only the launcher code and our own modifications to
 the emulator.
+
+The PSX2-based build and our changes to it are distributed under the
+**GNU General Public License v3** — see [LICENSE](LICENSE).
