@@ -64,21 +64,16 @@ import androidx.fragment.app.FragmentManager;
 import java.util.List;
 import java.util.Locale;
 
-public class MainActivity extends AppCompatActivity implements GamesCoverDialogFragment.OnGameSelectedListener, ControllerInputHandler.ControllerInputListener {
+public class MainActivity extends AppCompatActivity implements ControllerInputHandler.ControllerInputListener {
     public static final int ORIENTATION_AUTO = 0;
     public static final int ORIENTATION_LANDSCAPE = 1;
     public static final int ORIENTATION_PORTRAIT = 2;
 
     static final String PREF_TOUCH_RIGHT_STICK = "touch_right_stick";
     private SettingsDrawerController mSettingsDrawer;
-    private static final String PREF_GAMES_FOLDER_URI = "games_folder_uri";
-    private static final String PREF_GAMES_FOLDER_URIS = "games_folder_uris_json";
-    private static final java.util.concurrent.ExecutorService GAME_LIBRARY_EXECUTOR =
-            java.util.concurrent.Executors.newSingleThreadExecutor();
 
     private String m_szGamefile = "";
     private boolean mRaLoginPromptScheduled = false;
-    private boolean mAddingGamesFolder = false;
 
     private HIDDeviceManager mHIDDeviceManager;
     private ControllerInputHandler mControllerInputHandler;
@@ -87,8 +82,6 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
             java.util.concurrent.Executors.newSingleThreadExecutor();
     private final java.util.concurrent.atomic.AtomicInteger mEmulationRestartGeneration =
             new java.util.concurrent.atomic.AtomicInteger();
-    private final java.util.concurrent.atomic.AtomicBoolean mGameLibraryScanPending =
-            new java.util.concurrent.atomic.AtomicBoolean();
     private volatile Thread mEmulationThread = null;
     private boolean mSetupWizardActive = false;
     private boolean mHudVisible = false;
@@ -142,14 +135,6 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
     // Expose whether a game has been chosen (non-empty path)
     public boolean hasSelectedGame() {
         return !TextUtils.isEmpty(m_szGamefile);
-    }
-
-    /** Preference for booting the PS2 system menu when the app opens with no game chosen. */
-    public static final String PREF_BOOT_BIOS_ON_START = "boot_bios_on_start";
-
-    public boolean isBootBiosOnStartEnabled() {
-        return getSharedPreferences("app_prefs", MODE_PRIVATE)
-                .getBoolean(PREF_BOOT_BIOS_ON_START, false);
     }
 
     @Override
@@ -390,136 +375,6 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
         if (hasFocus) hideStatusBar();
     }
 
-    public void pickGamesFolder() {
-        launchGamesFolderPicker(false);
-    }
-
-    public void addGamesFolder() {
-        launchGamesFolderPicker(true);
-    }
-
-    private void launchGamesFolderPicker(boolean addToLibrary) {
-        mAddingGamesFolder = addToLibrary;
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
-                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-                | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
-        UiUtils.launchPicker(this, startActivityResultGamesFolderPick, intent);
-    }
-
-    // Let the user select a data root (SAF) where app folders/files live (covers, resources, saves, etc.)
-    public void pickDataRootFolder() {
-        UiUtils.launchPicker(this, startActivityResultDataRootPick, SafManager.buildOpenTreeIntent());
-    }
-
-    private void showGamesListOrReselect() {
-        showGamesListOrReselect(false);
-    }
-
-    private void showGamesListOrReselect(boolean requireFreshScan) {
-        FragmentManager fm = getSupportFragmentManager();
-        if (isFinishing() || isDestroyed() || fm.isStateSaved()) return;
-
-        // A recursive DocumentProvider scan can take seconds on large folders. Open
-        // the last known library immediately, then refresh that cache off the UI thread.
-        if (!requireFreshScan) {
-            GameList cached = loadCachedGameList();
-            if (cached.names.length > 0) {
-                showGamesList(cached);
-                refreshGameLibraryCacheAsync();
-                return;
-            }
-        }
-
-        if (!mGameLibraryScanPending.compareAndSet(false, true)) {
-            Toast.makeText(this, "Game library scan is already running", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        Toast.makeText(this, "Loading game library…", Toast.LENGTH_SHORT).show();
-        GAME_LIBRARY_EXECUTOR.execute(() -> {
-            GameList scanned;
-            try {
-                scanned = scanConfiguredGameFolders();
-            } catch (Throwable error) {
-                android.util.Log.e("GameLibrary", "Unable to scan game folders", error);
-                scanned = new GameList(new String[0], new String[0]);
-            }
-            final GameList result = scanned;
-            runOnUiThread(() -> {
-                mGameLibraryScanPending.set(false);
-                if (isFinishing() || isDestroyed()
-                        || getSupportFragmentManager().isStateSaved()) return;
-                showGamesList(result);
-            });
-        });
-    }
-
-    private void showGamesList(GameList list) {
-        FragmentManager fm = getSupportFragmentManager();
-        if (isFinishing() || isDestroyed() || fm.isStateSaved()) return;
-        androidx.fragment.app.Fragment existing = fm.findFragmentByTag("covers_dialog");
-        if (existing != null && existing.isAdded()) return;
-
-        if (list.names.length == 0) {
-            new MaterialAlertDialogBuilder(this,
-                    com.google.android.material.R.style.ThemeOverlay_Material3_MaterialAlertDialog)
-                    .setCustomTitle(UiUtils.centeredDialogTitle(this, "GAMES"))
-                    .setMessage("No games found. Add another game folder?")
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Add Folder", (d,w) -> addGamesFolder())
-                    .show();
-            return;
-        }
-
-        GamesCoverDialogFragment frag = GamesCoverDialogFragment.newInstance(
-                list.names, list.uris);
-        frag.show(fm, "covers_dialog");
-    }
-
-    private void refreshGameLibraryCacheAsync() {
-        if (!mGameLibraryScanPending.compareAndSet(false, true)) return;
-        GAME_LIBRARY_EXECUTOR.execute(() -> {
-            try {
-                scanConfiguredGameFolders();
-            } catch (Throwable error) {
-                android.util.Log.w("GameLibrary", "Background library refresh failed", error);
-            } finally {
-                mGameLibraryScanPending.set(false);
-            }
-        });
-    }
-
-    private GameList loadCachedGameList() {
-        java.util.ArrayList<String> names = new java.util.ArrayList<>();
-        java.util.ArrayList<String> uris = new java.util.ArrayList<>();
-        String json = getSharedPreferences("app_prefs", MODE_PRIVATE)
-                .getString("games_list_json", null);
-        if (TextUtils.isEmpty(json)) return new GameList(new String[0], new String[0]);
-        try {
-            JSONArray array = new JSONArray(json);
-            for (int index = 0; index < array.length(); index++) {
-                JSONArray pair = array.optJSONArray(index);
-                if (pair == null) continue;
-                String name = pair.optString(0, "");
-                String uri = pair.optString(1, "");
-                if (TextUtils.isEmpty(name) || TextUtils.isEmpty(uri)) continue;
-                names.add(name);
-                uris.add(uri);
-            }
-        } catch (JSONException error) {
-            android.util.Log.w("GameLibrary", "Ignoring invalid cached library", error);
-        }
-        return new GameList(names.toArray(new String[0]), uris.toArray(new String[0]));
-    }
-
-    @Override
-    public void onGameSelected(String gameUri) {
-        if (!TextUtils.isEmpty(gameUri)) {
-            // Avoid any pre-VM native calls here; verify first, then launch.
-            verifyAndAdoptRom(gameUri);
-        }
-    }
-
     private static final String[] GAME_EXTS = new String[]{
             ".iso", ".bin", ".img", ".mdf", ".nrg", ".chd", ".cso", ".zso", ".gz", ".acgame", ".zip"
     };
@@ -532,142 +387,6 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
         }
         return false;
     }
-
-    private static class GameList {
-        final String[] names;
-        final String[] uris;
-        GameList(String[] n, String[] u) { names = n; uris = u; }
-    }
-
-    private static class ScannedGame {
-        String name;
-        final String uri;
-        final boolean arcadeManifest;
-
-        ScannedGame(String rawName, String uri) {
-            this.arcadeManifest = ArcadeGameManifest.isManifest(rawName);
-            this.name = stripGameExt(rawName);
-            this.uri = uri;
-        }
-    }
-
-    // Strips the disc-image/manifest extension for display (e.g. "Game.iso" -> "Game").
-    // Serial/title resolution overwrites this with a proper title when available; this is
-    // just the fallback shown before that resolves (or when it never matches an index entry).
-    private static String stripGameExt(String name) {
-        if (TextUtils.isEmpty(name)) return name;
-        String lower = name.toLowerCase(Locale.ROOT);
-        for (String ext : GAME_EXTS) {
-            if (lower.endsWith(ext)) return name.substring(0, name.length() - ext.length());
-        }
-        return name;
-    }
-
-    private GameList scanConfiguredGameFolders() {
-        java.util.ArrayList<ScannedGame> scannedGames = new java.util.ArrayList<>();
-        java.util.HashSet<String> seenUris = new java.util.HashSet<>();
-        // Two configured folder grants can resolve to the same physical files under different
-        // SAF tree URIs (e.g. the same folder re-picked after a permission reset), so seenUris
-        // alone doesn't catch the duplicate. The provider's document id is the same file
-        // identity through either grant, so dedupe on that. Deduping by display name instead
-        // silently drops real files: an .acgame manifest collides with its own media image,
-        // and every arcade set ships the same mc000.bin / mc001.bin names.
-        java.util.HashSet<String> seenDocuments = new java.util.HashSet<>();
-        SharedPreferences prefs = getSharedPreferences("app_prefs", MODE_PRIVATE);
-        for (String folderUri : getGameFolderUris(prefs)) {
-            try {
-                DocumentFile dir = DocumentFile.fromTreeUri(this, Uri.parse(folderUri));
-                if (dir != null && dir.isDirectory()) {
-                    scanGamesRecursive(dir, scannedGames, seenUris, seenDocuments);
-                }
-            } catch (Throwable ignored) {}
-        }
-
-        // An .acgame manifest is the launchable arcade entry. Hide every file it names —
-        // media image, dongle, memory card, boot ELF — because the dongle and card dumps
-        // are .bin and would otherwise be listed as games of their own, named after the
-        // file (e.g. "NM00001") and unbootable. Unrelated CHDs and other disc images
-        // remain visible.
-        java.util.HashSet<String> manifestOwnedUris = new java.util.HashSet<>();
-        for (ScannedGame game : scannedGames) {
-            if (!game.arcadeManifest) continue;
-            ArcadeGameManifest.Metadata metadata = ArcadeGameManifest.read(this, game.uri);
-            if (!ArcadeGameManifest.isBlank(metadata.title)) game.name = metadata.title.trim();
-            manifestOwnedUris.addAll(ArcadeGameManifest.resolveOwnedUriKeys(game.uri, metadata));
-        }
-
-        java.util.ArrayList<String> nameList = new java.util.ArrayList<>();
-        java.util.ArrayList<String> uriList = new java.util.ArrayList<>();
-        for (ScannedGame game : scannedGames) {
-            if (!game.arcadeManifest &&
-                    manifestOwnedUris.contains(ArcadeGameManifest.uriKey(game.uri))) {
-                continue;
-            }
-            nameList.add(game.name);
-            uriList.add(game.uri);
-        }
-
-        // Persist the latest merged list for components which need a cached snapshot.
-        JSONArray arr = new JSONArray();
-        for (int i = 0; i < nameList.size(); i++) {
-            JSONArray pair = new JSONArray();
-            try {
-                pair.put(nameList.get(i));
-                pair.put(uriList.get(i));
-            } catch (Exception ignored) {}
-            arr.put(pair);
-        }
-        prefs.edit().putString("games_list_json", arr.toString()).apply();
-
-        return new GameList(nameList.toArray(new String[0]), uriList.toArray(new String[0]));
-    }
-
-    private java.util.ArrayList<String> getGameFolderUris(SharedPreferences prefs) {
-        java.util.LinkedHashSet<String> folders = new java.util.LinkedHashSet<>();
-        String json = prefs.getString(PREF_GAMES_FOLDER_URIS, null);
-        if (!TextUtils.isEmpty(json)) {
-            try {
-                JSONArray arr = new JSONArray(json);
-                for (int i = 0; i < arr.length(); i++) {
-                    String uri = arr.optString(i, "");
-                    if (!TextUtils.isEmpty(uri)) folders.add(uri);
-                }
-            } catch (JSONException ignored) {}
-        }
-
-        // Migrate installations which stored only one game folder.
-        String legacyFolder = prefs.getString(PREF_GAMES_FOLDER_URI, null);
-        if (!TextUtils.isEmpty(legacyFolder)) folders.add(legacyFolder);
-        return new java.util.ArrayList<>(folders);
-    }
-
-    private void saveGameFolderUris(SharedPreferences prefs, java.util.List<String> folders) {
-        JSONArray arr = new JSONArray();
-        for (String folder : folders) arr.put(folder);
-        SharedPreferences.Editor editor = prefs.edit().putString(PREF_GAMES_FOLDER_URIS, arr.toString());
-        if (!folders.isEmpty()) editor.putString(PREF_GAMES_FOLDER_URI, folders.get(0));
-        editor.apply();
-    }
-
-    private void scanGamesRecursive(DocumentFile dir, java.util.List<ScannedGame> games,
-                                    java.util.Set<String> seenUris, java.util.Set<String> seenDocuments) {
-        DocumentFile[] children = dir.listFiles();
-        if (children == null) return;
-        for (DocumentFile child : children) {
-            if (child == null) continue;
-            if (child.isDirectory()) {
-                scanGamesRecursive(child, games, seenUris, seenDocuments);
-            } else if (child.isFile()) {
-                String name = child.getName();
-                String uri = child.getUri().toString();
-                if (hasGameExt(name) && seenUris.add(uri)
-                        && seenDocuments.add(ArcadeGameManifest.uriKey(uri))) {
-                    games.add(new ScannedGame(name, uri));
-                }
-            }
-        }
-    }
-
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -760,10 +479,9 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
                 if (!TextUtils.isEmpty(lastGame)) {
                     prefs.edit().remove("mua_last_game").apply();
                 }
-                // Nothing boots on its own anymore, so the picker can come up
-                // as soon as the window is laid out. Only the optional BIOS
-                // boot needs the old head start.
-                scheduleOpenGamesDialog(isBootBiosOnStartEnabled() ? 1600 : 250);
+                // Nothing to restore: bring the import screen back up so the
+                // player can pick the disc image again.
+                showFirstRunScreen();
             }
         }
 
@@ -795,35 +513,26 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
         mSetupWizardActive = active;
     }
 
-    // Opens the games list once the window (and any closing dialog) has settled.
-    public void scheduleOpenGamesDialog(long delayMs) {
+    /**
+     * Brings the custom import screen back up once the window (and any closing
+     * dialog) has settled. In this single-game port the first-run screen is the
+     * only place a disc image can be (re)imported, so every "nothing verified to
+     * boot" path lands here instead of on the upstream games library.
+     */
+    public void showFirstRunScreen() {
         try {
             final View decor = (getWindow() != null) ? getWindow().getDecorView() : null;
             if (decor != null) {
                 decor.postDelayed(() -> {
-                    if (!isFinishing() && !isDestroyed() && !mSetupWizardActive
-                            && !getSupportFragmentManager().isStateSaved()) {
-                        openGamesDialog();
-                    }
-                }, delayMs);
+                    if (isFinishing() || isDestroyed() || mSetupWizardActive
+                            || getSupportFragmentManager().isStateSaved()) return;
+                    if (getSupportFragmentManager().findFragmentByTag("first_run") != null) return;
+                    FirstRunDialogFragment f = FirstRunDialogFragment.newInstance();
+                    f.setCancelable(false);
+                    f.show(getSupportFragmentManager(), "first_run");
+                }, 250);
             }
         } catch (Throwable ignored) {}
-    }
-
-    // Public method to open the games covers dialog via controller quick actions
-    public void openGamesDialog() {
-        SharedPreferences prefs = getSharedPreferences("app_prefs", MODE_PRIVATE);
-        
-        // Mark that we've opened games dialog after setup (prevents double-open on first boot)
-        if (!prefs.getBoolean("has_opened_games_after_setup", false)) {
-            prefs.edit().putBoolean("has_opened_games_after_setup", true).apply();
-        }
-        
-        if (getGameFolderUris(prefs).isEmpty()) {
-            pickGamesFolder();
-        } else {
-            showGamesListOrReselect();
-        }
     }
 
     private void setupBackPressedHandler() {
@@ -871,12 +580,7 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
             if (drawerHost != null) {
                 mSettingsDrawer = new SettingsDrawerController(this, new SettingsDrawerConfig(
                         "Settings",
-                        this::closeSettingsDrawer,
-                        () -> {
-                            closeSettingsDrawer();
-                            openGamesDialog();
-                        },
-                        null));
+                        this::closeSettingsDrawer));
                 drawerHost.removeAllViews();
                 drawerHost.addView(SettingsDrawerController.createView(this, mSettingsDrawer));
             }
@@ -1362,8 +1066,14 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
         if (mBiosPromptDialog != null && mBiosPromptDialog.isShowing()) return;
         boolean hasVerifiedBios = BiosVerifier.hasAnyVerifiedBios(this);
         String title = hasVerifiedBios ? "BIOS Files" : "BIOS Required";
-        String message = (hasVerifiedBios ? BiosVerifier.describeVerifiedRegions(this) + ".\n\n" : "") +
-                "Import a USA, Europe, or Japan PS2 BIOS matching the bundled Redump DAT, or a COH-H arcade BIOS for System 246/256 games.\n\nHint: Press Select+Start for Quick Actions.";
+        String message = hasVerifiedBios
+                ? BiosVerifier.describeVerifiedRegions(this) + ".\n\n"
+                        + "Everything needed to play is in place.\n\n"
+                        + "Hint: press Select + Start for Quick Actions."
+                : "This game needs a PS2 BIOS file to run (USA, Europe or Japan).\n\n"
+                        + "Import your own BIOS — it takes a minute, stays on your device "
+                        + "and is never shared.\n\n"
+                        + "Hint: press Select + Start for Quick Actions.";
         mBiosPromptDialog = new com.google.android.material.dialog.MaterialAlertDialogBuilder(this,
                 com.google.android.material.R.style.ThemeOverlay_Material3_MaterialAlertDialog)
                 .setCustomTitle(UiUtils.centeredDialogTitle(this, title))
@@ -1647,7 +1357,7 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
                     restartEmuThread();
                 } else {
                     getSharedPreferences("app_prefs", MODE_PRIVATE).edit().remove("mua_last_game").apply();
-                    scheduleOpenGamesDialog(250);
+                    showFirstRunScreen();
                 }
             });
         }, "rom-restore").start();
@@ -1967,65 +1677,6 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
                 }
             });
 
-    public final ActivityResultLauncher<Intent> startActivityResultGamesFolderPick = registerForActivityResult(
-            new ActivityResultContracts.StartActivityForResult(),
-            result -> {
-                if (result.getResultCode() == Activity.RESULT_OK) {
-                    try {
-                        Intent data = result.getData();
-                        if (data != null) {
-                            Uri treeUri = data.getData();
-                            if (treeUri != null) {
-                                final int takeFlags = (data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION));
-                                if (takeFlags != 0) {
-                                    try {
-                                        getContentResolver().takePersistableUriPermission(treeUri, takeFlags);
-                                    } catch (SecurityException ignored) {}
-                                }
-                                SharedPreferences prefs = getSharedPreferences("app_prefs", MODE_PRIVATE);
-                                java.util.ArrayList<String> folders = mAddingGamesFolder
-                                        ? getGameFolderUris(prefs) : new java.util.ArrayList<>();
-                                if (!folders.contains(treeUri.toString())) folders.add(treeUri.toString());
-                                saveGameFolderUris(prefs, folders);
-                                if (!mSetupWizardActive) {
-                                    androidx.fragment.app.Fragment current = getSupportFragmentManager()
-                                            .findFragmentByTag("covers_dialog");
-                                    if (current instanceof androidx.fragment.app.DialogFragment) {
-                                        ((androidx.fragment.app.DialogFragment) current).dismissAllowingStateLoss();
-                                    }
-                                    showGamesListOrReselect(true);
-                                } else {
-                                    Toast.makeText(this, "Games folder set", Toast.LENGTH_SHORT).show();
-                                }
-                            }
-                        }
-                    } catch (Exception ignored) {}
-                }
-                mAddingGamesFolder = false;
-            });
-
-    // SAF data-root picker result
-    public final ActivityResultLauncher<Intent> startActivityResultDataRootPick = registerForActivityResult(
-            new ActivityResultContracts.StartActivityForResult(),
-            result -> {
-                if (result.getResultCode() == Activity.RESULT_OK) {
-                    try {
-                        Intent data = result.getData();
-                        if (data != null) {
-                            Uri treeUri = data.getData();
-                            if (treeUri != null) {
-                                final int takeFlags = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-                                try { getContentResolver().takePersistableUriPermission(treeUri, takeFlags); } catch (SecurityException ignored) {}
-                                SafManager.setDataRootUri(this, treeUri);
-                                // Seed default resources to SAF data root
-                                copyAssetsToSafDataRoot();
-                                Toast.makeText(this, "Data folder set", Toast.LENGTH_SHORT).show();
-                            }
-                        }
-                    } catch (Exception ignored) {}
-                }
-            });
-
     // Guards against running the (slow) SAF seed on more than one thread at once.
     private final java.util.concurrent.atomic.AtomicBoolean mSeedingSafResources =
             new java.util.concurrent.atomic.AtomicBoolean(false);
@@ -2239,7 +1890,7 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
             refreshDrawerSettings();
         } else if (stats.rejected > 0) {
             Toast.makeText(this,
-                    "No selected file matched the PS2 BIOS database or contained a valid COH-H arcade BIOS.",
+                    "None of the selected files is a recognized PS2 BIOS.",
                     Toast.LENGTH_LONG).show();
         }
     }
@@ -2456,10 +2107,11 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
     }
 
     public void startEmuThread() {
-        // Nothing chosen yet: stay idle instead of booting the PS2 system menu.
-        // surfaceChanged() calls this on every surface event, so this is also what
-        // keeps the app from booting anything before the user picks a game.
-        if (!hasSelectedGame() && !isBootBiosOnStartEnabled()) return;
+        // Nothing chosen yet: stay idle. surfaceChanged() calls this on every
+        // surface event, so this is also what keeps the app from booting
+        // anything before the game image is in place (this port never boots
+        // the PS2 system menu — the game is the only thing it runs).
+        if (!hasSelectedGame()) return;
 
         // The first-run screen owns the boot: its Play button starts the game.
         // Without this, a surface event during setup would boot the game (or
@@ -2763,7 +2415,7 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
         new MaterialAlertDialogBuilder(this,
                 com.google.android.material.R.style.ThemeOverlay_Material3_MaterialAlertDialog)
                 .setCustomTitle(UiUtils.centeredDialogTitle(this, "Exit App"))
-                .setMessage("Do you want to exit PSX2?")
+                .setMessage("Do you want to exit the game?")
                 .setIcon(android.R.drawable.ic_dialog_alert)
                 .setPositiveButton("Exit", (dialog, which) -> {
                     // Stop emulator first
@@ -2964,16 +2616,6 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
         if (drawer != null) drawer.closeDrawer(GravityCompat.START);
     }
 
-    /** Called by the settings drawer's "Boot PS2 menu on startup" switch. */
-    void setBootBiosOnStart(boolean enabled) {
-        SharedPreferences prefs = getSharedPreferences("app_prefs", MODE_PRIVATE);
-        if (enabled == prefs.getBoolean(PREF_BOOT_BIOS_ON_START, false)) return;
-        prefs.edit().putBoolean(PREF_BOOT_BIOS_ON_START, enabled).apply();
-        // Turning it on with nothing loaded is how you reach the PS2 menu, so honor it now
-        // rather than at the next launch (not while the game library is covering the screen).
-        if (enabled && !hasSelectedGame() && !isThread() && mOpenDialogCount == 0) startEmuThread();
-    }
-
     /** Called by the settings drawer's "Touch: Right Stick Joystick" switch. */
     void setTouchRightStickEnabled(boolean enabled) {
         getSharedPreferences("app_prefs", MODE_PRIVATE).edit().putBoolean(PREF_TOUCH_RIGHT_STICK, enabled).apply();
@@ -3094,34 +2736,36 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
     }
 
     public void showAboutDialog() {
-        String aboutMessage = "PSX2 - PlayStation 2 Emulator for Android\n\n" +
-                "This is an Android port of PCSX2, the renowned PlayStation 2 emulator.\n\n" +
-                "Based on:\n" +
-                "• PCSX2: https://github.com/PCSX2/pcsx2\n" +
-                "• PCSX2_ARM64: https://github.com/pontos2024/PCSX2_ARM64\n\n" +
-                "Free Version: Follow the build instructions in the repository to compile from source.\n" +
-                "Paid Version: Get convenient automatic updates through the Play Store.\n\n" +
+        String aboutMessage = "Marvel: Ultimate Alliance — Android\n\n" +
+                "A single-game Android build that runs your own PlayStation 2 disc " +
+                "image through the PSX2 core (an Android port of PCSX2).\n\n" +
+                "Credits:\n" +
+                "• MoonSkulleu — project, packaging and releases\n" +
+                "• Built with OpenCode + MiMo\n" +
+                "• Build pipeline based on Abelha Skull\n" +
+                "• PSX2: https://github.com/izzy2lost/PSX2\n" +
+                "• PCSX2: https://github.com/PCSX2/pcsx2\n\n" +
                 "Important:\n" +
-                "• No games or BIOS files are included\n" +
-                "• You must own original PlayStation 2 games and console\n" +
-                "• This emulator is for educational and preservation purposes\n\n" +
+                "• No game or BIOS files are included\n" +
+                "• You must own the original PlayStation 2 game and console\n" +
+                "• Every player imports their own PS2 BIOS (never distributed)\n" +
+                "• Disc images are checked against the original SHA-1 before booting\n\n" +
                 "Licensed under GNU General Public License v3.0\n" +
-                "Source code: https://github.com/izzy2lost/PSX2\n" +
-                "View full license: https://github.com/izzy2lost/PSX2/blob/master/LICENSE";
+                "Source code: https://github.com/MoonSkulleu/marvel-ultimate-alliance-android\n" +
+                "Emulator source: https://github.com/izzy2lost/PSX2";
 
         new MaterialAlertDialogBuilder(this,
                 com.google.android.material.R.style.ThemeOverlay_Material3_MaterialAlertDialog)
-                .setTitle("About PSX2")
+                .setTitle("About")
                 .setMessage(aboutMessage)
                 .setPositiveButton("OK", null)
-                .setNeutralButton("Privacy Policy", (dialog, which) -> {
-                    // Open Privacy Policy on GitHub Pages
+                .setNeutralButton("Source Code", (dialog, which) -> {
                     Intent intent = new Intent(Intent.ACTION_VIEW);
-                    intent.setData(Uri.parse("https://izzy2lost.github.io/PSX2/privacy-policy.html"));
+                    intent.setData(Uri.parse("https://github.com/MoonSkulleu/marvel-ultimate-alliance-android"));
                     try {
                         startActivity(intent);
                     } catch (Exception e) {
-                        Toast.makeText(this, "Could not open privacy policy link", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(this, "Could not open the source link", Toast.LENGTH_SHORT).show();
                     }
                 })
                 .setNegativeButton("View License", (dialog, which) -> {
@@ -3409,7 +3053,7 @@ public class MainActivity extends AppCompatActivity implements GamesCoverDialogF
                             // Show confirmation dialog
                             new MaterialAlertDialogBuilder(this)
                                     .setTitle("Exit App")
-                                    .setMessage("Quit PSX2?")
+                                    .setMessage("Quit the game?")
                                     .setNegativeButton("Cancel", null)
                                     .setPositiveButton("Quit", (d,w) -> { 
                                         try { NativeApp.shutdown(); } catch (Throwable ignored) {} 

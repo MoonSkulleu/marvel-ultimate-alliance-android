@@ -173,9 +173,10 @@ marvel-ultimate-alliance-android/
 └── emulator/
     ├── build-psx2.sh       # clone PSX2 + apply overlay + Gradle build (v2.x)
     ├── psx2-overlay/       # everything that makes the PSX2 build ours
-    │   ├── app/build.gradle.kts          # application id, version 2.0.2
+    │   ├── app/build.gradle.kts          # application id, version 2.0.3
     │   ├── app/src/main/AndroidManifest.xml
     │   ├── app/src/main/res/values/strings.xml   # app name
+    │   ├── app/src/main/res/values/themes.xml    # black launch window (native feel)
     │   ├── app/src/main/res/layout/
     │   │   ├── dialog_first_run.xml      # first-run screen: Import BIOS / Import ROM
     │   │   ├── dialog_rom_progress.xml   # hashing/extraction progress
@@ -261,6 +262,7 @@ see the [PSX2 repository](https://github.com/izzy2lost/PSX2) and its
 
 | Version | Status | Emulator | Notes |
 |---|---|---|---|
+| **v2.0.3** | released | **PSX2 (PCSX2)** | **feels like a native game**: every "PSX2" label is gone (About, exit dialogs, BIOS prompt); the upstream **games library, setup wizard and texture-pack/cover downloaders are removed**, so no emulator screen can ever appear; the **"Boot PS2 menu" switch is gone** (the app only boots the game); launch window is pure black, so start → game reads as one continuous screen |
 | **v2.0.2** | released | **PSX2 (PCSX2)** | single-game port hardening: the **Games** button is gone from both in-game menus (settings drawer + Quick Actions) and **Exit Game now closes the whole app** |
 | **v2.0.1** | released | **PSX2 (PCSX2)** | fixes `.zip` ROM import when the file picker hides the file name (Downloads/Drive-style URIs); a rejected file now always states the reason |
 | **v2.0.0** | released | **PSX2 (PCSX2)** | much faster; **requires a BIOS**; custom first-run screen (Import BIOS / Import ROM); BIOS `.zip` support; keeps SHA-1 ROM verification (USA + Europe), `.zip` import and auto-boot |

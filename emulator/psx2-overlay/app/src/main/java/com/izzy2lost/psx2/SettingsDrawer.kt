@@ -86,18 +86,12 @@ class SettingsDrawerConfig(
     val title: String,
     /** Closes the DrawerLayout that hosts this drawer. */
     val closeDrawer: Runnable,
-    /** The "Games" button. */
-    val onGames: Runnable,
-    /** Shows the Texture Packs button when non-null (game library only). */
-    val onTexturePacks: Runnable?,
 )
 
 /**
- * State and behavior of the left settings drawer, shared by MainActivity and the game
- * library. Replaces the `drawer_header_settings.xml` NavigationView header and the two
- * copies of its wiring (MainActivity.setupDrawerSettings / GamesCoverDialogFragment
- * .setupDialogDrawerSettings). Each change persists to app_prefs and is applied natively,
- * exactly as the old listeners did.
+ * State and behavior of the left settings drawer. Replaces the upstream
+ * `drawer_header_settings.xml` NavigationView header and its wiring. Each change
+ * persists to app_prefs and is applied natively, exactly as the old listeners did.
  */
 class SettingsDrawerController(private val activity: MainActivity, val config: SettingsDrawerConfig) {
     private val prefs: SharedPreferences = activity.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
@@ -105,7 +99,6 @@ class SettingsDrawerController(private val activity: MainActivity, val config: S
     var renderer by mutableIntStateOf(RENDERER_AUTO); private set
     var orientation by mutableIntStateOf(MainActivity.ORIENTATION_AUTO); private set
     var biosStatus by mutableStateOf(""); private set
-    var bootBiosOnStart by mutableStateOf(false); private set
     var aspectRatio by mutableIntStateOf(1); private set
     var edgeCropIndex by mutableIntStateOf(0); private set
     var audioOutput by mutableIntStateOf(0); private set
@@ -114,9 +107,6 @@ class SettingsDrawerController(private val activity: MainActivity, val config: S
     var blendingAccuracy by mutableIntStateOf(1); private set
     var widescreenPatches by mutableStateOf(true); private set
     var noInterlacingPatches by mutableStateOf(true); private set
-    var loadTextures by mutableStateOf(false); private set
-    var asyncTextures by mutableStateOf(true); private set
-    var precacheTextures by mutableStateOf(false); private set
     var devHud by mutableStateOf(false); private set
     var touchRightStick by mutableStateOf(false); private set
 
@@ -139,7 +129,6 @@ class SettingsDrawerController(private val activity: MainActivity, val config: S
             else MainActivity.ORIENTATION_AUTO
         }
         biosStatus = BiosVerifier.describeVerifiedRegions(activity)
-        bootBiosOnStart = prefs.getBoolean(MainActivity.PREF_BOOT_BIOS_ON_START, false)
         aspectRatio = prefs.getInt("aspect_ratio", 1)
         edgeCropIndex = MainActivity.edgeCropPixelsToIndex(prefs.getInt("edge_crop", MainActivity.DEFAULT_EDGE_CROP))
         audioOutput = AudioOutputPreference.getMode(activity)
@@ -148,9 +137,6 @@ class SettingsDrawerController(private val activity: MainActivity, val config: S
         blendingAccuracy = prefs.getInt("blending_accuracy", 1)
         widescreenPatches = prefs.getBoolean("widescreen_patches", true)
         noInterlacingPatches = prefs.getBoolean("no_interlacing_patches", true)
-        loadTextures = prefs.getBoolean("load_textures", false)
-        asyncTextures = prefs.getBoolean("async_texture_loading", true)
-        precacheTextures = prefs.getBoolean("precache_textures", false)
         devHud = prefs.getBoolean("hud_visible", false)
         touchRightStick = prefs.getBoolean(MainActivity.PREF_TOUCH_RIGHT_STICK, false)
     }
@@ -167,11 +153,6 @@ class SettingsDrawerController(private val activity: MainActivity, val config: S
     fun selectOrientation(value: Int) {
         orientation = value
         activity.setOrientationPreference(value)
-    }
-
-    fun changeBootBiosOnStart(enabled: Boolean) {
-        bootBiosOnStart = enabled
-        activity.setBootBiosOnStart(enabled)
     }
 
     fun selectAspectRatio(index: Int) {
@@ -214,9 +195,6 @@ class SettingsDrawerController(private val activity: MainActivity, val config: S
     fun changeVsync(on: Boolean) { vsync = on; applySwitch("vsync_enabled", false, on, NativeApp::setVsyncEnabledAsync) }
     fun changeWidescreen(on: Boolean) { widescreenPatches = on; applySwitch("widescreen_patches", true, on, NativeApp::setWidescreenPatchesAsync) }
     fun changeNoInterlacing(on: Boolean) { noInterlacingPatches = on; applySwitch("no_interlacing_patches", true, on, NativeApp::setNoInterlacingPatchesAsync) }
-    fun changeLoadTextures(on: Boolean) { loadTextures = on; applySwitch("load_textures", false, on, NativeApp::setLoadTexturesAsync) }
-    fun changeAsyncTextures(on: Boolean) { asyncTextures = on; applySwitch("async_texture_loading", true, on, NativeApp::setAsyncTextureLoadingAsync) }
-    fun changePrecacheTextures(on: Boolean) { precacheTextures = on; applySwitch("precache_textures", false, on, NativeApp::setPrecacheTextureReplacementsAsync) }
     fun changeDevHud(on: Boolean) { devHud = on; applySwitch("hud_visible", false, on, NativeApp::setHudVisibleAsync) }
 
     fun changeTouchRightStick(on: Boolean) {
@@ -258,8 +236,6 @@ class SettingsDrawerController(private val activity: MainActivity, val config: S
     }
 
     fun openCustomDriver() = show { CustomDriverDialogFragment().show(fragments, "custom_driver") }
-    fun openGames() = show { config.onGames.run() }
-    fun openTexturePacks() = show { config.onTexturePacks?.run() }
     fun openGameState() = show { SavesDialogFragment().show(fragments, "saves_dialog") }
     fun openMemoryCards() = show { MemoryCardManagerDialogFragment().show(fragments, "memcard_manager_dialog") }
     fun openControllerTest() = show { ControllerTestDialogFragment.newInstance().show(fragments, "controller_test") }
@@ -357,17 +333,12 @@ private fun ColumnScope.SettingsDrawerContent(c: SettingsDrawerController) {
     ChoiceRow(OrientationOptions, c.orientation, c::selectOrientation)
 
     Spacer(Modifier.padding(top = 4.dp))
-    if (c.config.onTexturePacks != null) {
-        DrawerButton("Texture Packs", R.drawable.image_24px, onClick = c::openTexturePacks)
-    }
     DrawerButton("Game State", R.drawable.save_24px, onClick = c::openGameState)
     DrawerButton("Memory Cards", R.drawable.sd_card_24px, onClick = c::openMemoryCards)
 
     SectionTitle("BIOS Files", topPadding = 12.dp)
     Text(c.biosStatus, color = note, fontSize = 13.sp, modifier = Modifier.padding(bottom = 4.dp))
     DrawerButton("Import / Manage BIOS", R.drawable.memory_24px, onClick = c::openBios)
-    SwitchRow("Boot PS2 menu on startup", c.bootBiosOnStart, c::changeBootBiosOnStart)
-    Note("Off: the app opens straight to your games. Games never need the PS2 menu to run first.")
 
     SectionTitle("Aspect Ratio")
     Dropdown(R.array.aspect_ratio_entries, c.aspectRatio, c::selectAspectRatio)
@@ -388,11 +359,6 @@ private fun ColumnScope.SettingsDrawerContent(c: SettingsDrawerController) {
     SwitchRow("Widescreen Patches", c.widescreenPatches, c::changeWidescreen)
     SwitchRow("No Interlacing", c.noInterlacingPatches, c::changeNoInterlacing)
 
-    SectionTitle("Textures")
-    SwitchRow("Load Textures", c.loadTextures, c::changeLoadTextures)
-    SwitchRow("Async Textures", c.asyncTextures, c::changeAsyncTextures)
-    SwitchRow("Precache Texture Replacements", c.precacheTextures, c::changePrecacheTextures)
-
     SectionTitle("Developer")
     SwitchRow("Dev: HUD overlay", c.devHud, c::changeDevHud)
 
@@ -401,7 +367,7 @@ private fun ColumnScope.SettingsDrawerContent(c: SettingsDrawerController) {
     DrawerButton("Test Controller Input", onClick = c::openControllerTest)
 
     SectionTitle("About")
-    DrawerButton("About PSX2", R.drawable.info_24px, onClick = c::openAbout)
+    DrawerButton("About", R.drawable.info_24px, onClick = c::openAbout)
     SectionTitle("RetroAchievements")
     DrawerButton("🏆 Achievements", onClick = c::openAchievements)
 }

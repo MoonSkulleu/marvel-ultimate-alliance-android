@@ -46,16 +46,13 @@ public class QuickActionsDialogFragment extends DialogFragment {
         Spinner spBlending = view.findViewById(R.id.qa_sp_blending_accuracy);
         MaterialSwitch swWide = view.findViewById(R.id.qa_sw_widescreen);
         MaterialSwitch swNoInt = view.findViewById(R.id.qa_sw_no_interlacing);
-        MaterialSwitch swLoadTex = view.findViewById(R.id.qa_sw_load_textures);
-        MaterialSwitch swAsyncTex = view.findViewById(R.id.qa_sw_async_textures);
-        MaterialSwitch swPrecache = view.findViewById(R.id.qa_sw_precache_textures);
 
         // Power (Quit App)
         if (btnPower != null) {
             btnPower.setOnClickListener(v -> new MaterialAlertDialogBuilder(requireContext(),
                     com.google.android.material.R.style.ThemeOverlay_Material3_MaterialAlertDialog)
                     .setCustomTitle(UiUtils.centeredDialogTitle(requireContext(), "Power Off"))
-                    .setMessage("Quit PSX2?")
+                    .setMessage("Quit the app?")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Quit", (d, w) -> { quitApp(); dismissAllowingStateLoss(); })
                     .show());
@@ -202,7 +199,7 @@ public class QuickActionsDialogFragment extends DialogFragment {
             });
         }
 
-        // Switches: widescreen, no interlacing, textures
+        // Switches: widescreen, no interlacing
         final android.content.SharedPreferences prefs = requireContext().getSharedPreferences("app_prefs", android.content.Context.MODE_PRIVATE);
         if (swWide != null) {
             swWide.setChecked(prefs.getBoolean("widescreen_patches", true));
@@ -218,30 +215,6 @@ public class QuickActionsDialogFragment extends DialogFragment {
                 if (isChecked == prefs.getBoolean("no_interlacing_patches", true)) return;
                 prefs.edit().putBoolean("no_interlacing_patches", isChecked).apply();
                 NativeApp.setNoInterlacingPatchesAsync(isChecked);
-            });
-        }
-        if (swLoadTex != null) {
-            swLoadTex.setChecked(prefs.getBoolean("load_textures", false));
-            swLoadTex.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                if (isChecked == prefs.getBoolean("load_textures", false)) return;
-                prefs.edit().putBoolean("load_textures", isChecked).apply();
-                NativeApp.setLoadTexturesAsync(isChecked);
-            });
-        }
-        if (swAsyncTex != null) {
-            swAsyncTex.setChecked(prefs.getBoolean("async_texture_loading", true));
-            swAsyncTex.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                if (isChecked == prefs.getBoolean("async_texture_loading", true)) return;
-                prefs.edit().putBoolean("async_texture_loading", isChecked).apply();
-                NativeApp.setAsyncTextureLoadingAsync(isChecked);
-            });
-        }
-        if (swPrecache != null) {
-            swPrecache.setChecked(prefs.getBoolean("precache_textures", false));
-            swPrecache.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                if (isChecked == prefs.getBoolean("precache_textures", false)) return;
-                prefs.edit().putBoolean("precache_textures", isChecked).apply();
-                NativeApp.setPrecacheTextureReplacementsAsync(isChecked);
             });
         }
 

@@ -232,40 +232,6 @@
             android:text="No Interlacing"/>
     </LinearLayout>
 
-    <!-- Row 7: Textures toggles -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_marginBottom="8dp">
-
-        <com.google.android.material.materialswitch.MaterialSwitch
-            android:id="@+id/qa_sw_load_textures"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Load Textures"/>
-
-        <View
-            android:layout_width="8dp"
-            android:layout_height="0dp" />
-
-        <com.google.android.material.materialswitch.MaterialSwitch
-            android:id="@+id/qa_sw_async_textures"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Async Textures"/>
-    </LinearLayout>
-
-    <!-- Row 8: Precache textures (single) -->
-    <com.google.android.material.materialswitch.MaterialSwitch
-        android:id="@+id/qa_sw_precache_textures"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Precache Texture Replacements"
-        android:layout_marginBottom="8dp"/>
-
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btn_cancel"
         style="@style/Widget.Material3.Button.TextButton"

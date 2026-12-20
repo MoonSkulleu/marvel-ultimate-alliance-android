@@ -95,6 +95,36 @@ chmod +x "$PSX2_DIR/gradlew" 2>/dev/null || true
 echo "[2/5] Applying our overlay ..."
 cp -r "$HERE/psx2-overlay/app/." "$PSX2_DIR/app/"
 
+# This is a single-game port: the upstream games library, setup wizard and
+# texture-pack/cover downloaders have no role here and are dropped so no
+# emulator-only screen can ever be reached (and so nothing references them).
+APP_SRC="$PSX2_DIR/app/src/main"
+for f in \
+	"java/com/izzy2lost/psx2/SetupWizardDialogFragment.java" \
+	"java/com/izzy2lost/psx2/GamesCoverDialogFragment.java" \
+	"java/com/izzy2lost/psx2/GameLibraryScreen.kt" \
+	"java/com/izzy2lost/psx2/GameSettingsDialogFragment.java" \
+	"java/com/izzy2lost/psx2/TexturePackManagerDialogFragment.java" \
+	"java/com/izzy2lost/psx2/TexturePackAdapter.java" \
+	"java/com/izzy2lost/psx2/TexturePackCatalog.java" \
+	"java/com/izzy2lost/psx2/TexturePackDownloadWorker.java" \
+	"java/com/izzy2lost/psx2/TexturePackInstaller.java" \
+	"java/com/izzy2lost/psx2/CoverDownloadWorker.java" \
+	"java/com/izzy2lost/psx2/CoverCache.java" \
+	"java/com/izzy2lost/psx2/TitleResolver.java" \
+	"java/com/izzy2lost/psx2/ArcadeGameManifest.java" \
+	"res/layout/dialog_setup_intro.xml" \
+	"res/layout/item_setup_intro_page.xml" \
+	"res/layout/dialog_covers_grid.xml" \
+	"res/layout/dialog_game_settings.xml" \
+	"res/layout/dialog_texture_pack_manager.xml" \
+	"res/layout/item_texture_pack.xml" \
+	"res/drawable/setup_indicator_active.xml" \
+	"res/drawable/setup_indicator_inactive.xml"
+do
+	rm -f "$APP_SRC/$f"
+done
+
 # The overlay drops the adaptive/round launcher icons (manifest uses the flat
 # PNG only); remove the upstream files so nothing references them.
 RES="$PSX2_DIR/app/src/main/res"
